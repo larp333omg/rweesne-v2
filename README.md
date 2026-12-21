@@ -29,6 +29,7 @@
 ```text
 rweesne-v2/
 ├── build.py                  # сборщик: src/ → dist/rweesne-v2.lua
+├── main.lua                  # загрузчик для executor'а (HttpGet + loadstring)
 ├── dist/
 │   └── rweesne-v2.lua        # готовый однофайловый бандл
 ├── src/
@@ -51,8 +52,12 @@ python build.py --check    # проверить, что dist актуален
 
 ## Использование
 
-1. Соберите проект (`python build.py`) или возьмите готовый `dist/rweesne-v2.lua`.
-2. Загрузите содержимое `dist/rweesne-v2.lua` в свой executor.
+Репозиторий: https://github.com/larp333omg/MyPrivateee
+
+1. **Через загрузчик** — запустите [`main.lua`](main.lua): он скачивает и выполняет
+   `dist/rweesne-v2.lua` с raw-ссылки GitHub (нужны `HttpGet` и `loadstring`).
+2. **Напрямую** — откройте `dist/rweesne-v2.lua` и вставьте его содержимое в executor
+   (или соберите заново через `python build.py`).
 3. Клавиша меню по умолчанию — **RightShift** (меняется в настройках).
 4. Конфиги сохраняются через файловые функции executor'а:
    `rweesne_v2_autosave.txt`, `rweesne_v2_cfg_<имя>.txt`.
