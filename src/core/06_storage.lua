@@ -25,7 +25,7 @@ local CONFIG_SCHEMA = {
     { path = "ESP.Box" }, { path = "ESP.Fill" }, { path = "ESP.Health" }, { path = "ESP.Names" },
     { path = "ESP.Distance" }, { path = "ESP.Role" }, { path = "ESP.Glow" }, { path = "ESP.Tracer" }, { path = "ESP.BulletTrace" },
     { path = "ESP.Color", color = true }, { path = "ESP.PoliceColor", color = true }, { path = "ESP.CriminalColor", color = true },
-    { path = "ESP.Cash" }, { path = "ESP.CashColor", color = true }, { path = "ESP.CashMin", min = 0, max = 1000000, step = 1 },
+    { path = "ESP.Cash" },
     { path = "ESP.Resources" }, { path = "ESP.ResourceColor", color = true }, { path = "ESP.TungSkin" },
     { path = "ESP.WireframeChams" }, { path = "ESP.WeaponChamsColor", color = true },
     { path = "ESP.WeaponChamsRGB" }, { path = "ESP.WeaponChamsRGBSpeed", min = 0.1, max = 3, step = 0.05 },

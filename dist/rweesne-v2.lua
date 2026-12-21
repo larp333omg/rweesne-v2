@@ -14,6 +14,7 @@
 --   core/06_storage.lua
 --   features/07_esp.lua
 --   features/08_markers.lua
+--   features/08_cash_esp.lua
 --   features/09_aim.lua
 --   features/10_combat.lua
 --   features/11_freecam.lua
@@ -45,7 +46,7 @@
 local Players, RunService, TweenService, UserInputService, CollectionService, Lighting, LocalPlayer, PlayerGui = (function()
 --[[
     RWEESNE v2.0  —  clean rewrite for ROB RUSH
-    Features: Player ESP, Cash ESP (cropped banknote icon + level-3 respawn timer), Resource ESP,
+    Features: Player ESP, Level-3 bank Cash ESP (money icon + respawn timer), Resource ESP,
               Aimlock, Silent Aim, Auto Fire, Trigger Bot, Rapid Fire,
               No Spread, No Recoil, Spin, Anti-Aim, Speed, Auto Arrest, Auto Loot,
               Car Fly, Freecam, 4:3 aspect ratio, Alerts, Configs,
@@ -151,8 +152,6 @@ local function defaultConfig()
             PoliceColor = Color3.fromRGB(70, 150, 255),
             CriminalColor = Color3.fromRGB(255, 75, 85),
             Cash = true,
-            CashColor = Color3.fromRGB(90, 235, 145),
-            CashMin = 0,
             Resources = true,
             ResourceColor = Color3.fromRGB(255, 200, 70),
             TungSkin = false,
@@ -288,7 +287,7 @@ local STRINGS = {
         ["label.criminals"] = "Criminal ESP", ["label.peaceful"] = "Peaceful ESP", ["label.box"] = "Box", ["label.fill"] = "Box fill",
         ["label.health"] = "Health bar", ["label.names"] = "Names", ["label.distance"] = "Distance", ["label.role"] = "Role badge",
         ["label.glow"] = "Glow", ["label.tracer"] = "Tracer", ["label.bullettrace"] = "Bullet trace",
-        ["label.cash"] = "Cash ESP", ["label.cashcolor"] = "Cash color", ["label.cashmin"] = "Min cash amount",
+        ["label.cash"] = "Cash ESP (Level 3 bank)",
         ["label.fogenabled"] = "Custom Fog", ["label.fogpreset"] = "Fog profile", ["label.fogcolor"] = "Fog color", ["label.fogdensity"] = "Fog density",
         ["label.resources"] = "Resource ESP", ["label.resourcecolor"] = "Resource color", ["label.tungskin"] = "Tung Tung Tung Sahur skin", ["label.wirechams"] = "Wireframe Chams", ["label.weaponchamscolor"] = "Weapon Chams color",
         ["label.weaponchamsrgb"] = "RGB Weapon Chams", ["label.weaponchamsrgbspeed"] = "RGB speed",
@@ -351,7 +350,7 @@ local STRINGS = {
         ["label.criminals"] = "ESP преступников", ["label.peaceful"] = "ESP мирных", ["label.box"] = "Бокс", ["label.fill"] = "Заливка бокса",
         ["label.health"] = "Полоса здоровья", ["label.names"] = "Имена", ["label.distance"] = "Дистанция", ["label.role"] = "Метка роли",
         ["label.glow"] = "Подсветка (Glow)", ["label.tracer"] = "Трейсер", ["label.bullettrace"] = "Трасса пуль",
-        ["label.cash"] = "Cash ESP + таймер банка", ["label.cashcolor"] = "Цвет Cash ESP", ["label.cashmin"] = "Мин. сумма денег",
+        ["label.cash"] = "Cash ESP (банк, ур. 3)",
         ["label.fogenabled"] = "Custom Fog", ["label.fogpreset"] = "Профиль тумана", ["label.fogcolor"] = "Цвет тумана", ["label.fogdensity"] = "Плотность тумана",
         ["label.resources"] = "Resource ESP", ["label.resourcecolor"] = "Цвет ресурсов", ["label.tungskin"] = "Скин Tung Tung Tung Sahur", ["label.wirechams"] = "Wireframe Chams", ["label.weaponchamscolor"] = "Цвет подсветки оружия",
         ["label.weaponchamsrgb"] = "RGB-чамсы оружия", ["label.weaponchamsrgbspeed"] = "Скорость RGB",
@@ -761,7 +760,7 @@ local CONFIG_SCHEMA = {
     { path = "ESP.Box" }, { path = "ESP.Fill" }, { path = "ESP.Health" }, { path = "ESP.Names" },
     { path = "ESP.Distance" }, { path = "ESP.Role" }, { path = "ESP.Glow" }, { path = "ESP.Tracer" }, { path = "ESP.BulletTrace" },
     { path = "ESP.Color", color = true }, { path = "ESP.PoliceColor", color = true }, { path = "ESP.CriminalColor", color = true },
-    { path = "ESP.Cash" }, { path = "ESP.CashColor", color = true }, { path = "ESP.CashMin", min = 0, max = 1000000, step = 1 },
+    { path = "ESP.Cash" },
     { path = "ESP.Resources" }, { path = "ESP.ResourceColor", color = true }, { path = "ESP.TungSkin" },
     { path = "ESP.WireframeChams" }, { path = "ESP.WeaponChamsColor", color = true },
     { path = "ESP.WeaponChamsRGB" }, { path = "ESP.WeaponChamsRGBSpeed", min = 0.1, max = 3, step = 0.05 },
@@ -1656,16 +1655,16 @@ end)();
 
 -- ============================================================================
 -- MODULE: features/08_markers.lua
--- Cash & Resource ESP: поиск банкнот и ресурсов, маркеры, таймер респавна банка.
+-- Resource ESP: поиск ресурсов и отрисовка маркеров.
 -- ============================================================================
 local Markers, MARKER_KINDS, ownedByCharacter = (function()
 -- ============================================================================
--- CASH & RESOURCE ESP  (cropped banknote sprite, scanning + markers)
+-- RESOURCE ESP  (scanning + slim pill markers)
 -- ============================================================================
-local Markers = { Cash = {}, Resources = {} }
+local Markers = { Resources = {} }
 local MarkerClassCache = setmetatable({}, { __mode = "k" })
 local MARKER_CACHE_TTL = 45
-local MARKER_KINDS = { "Cash", "Resources" }
+local MARKER_KINDS = { "Resources" }
 State.Markers = Markers
 State.MarkerScanAt = 0
 State.MarkerScan = { Active = false, Stack = nil, List = nil, Index = 0, Total = 0 }
@@ -1679,6 +1678,8 @@ State.MarkerMask = nil
 State.MarkerWasActive = false
 State.MarkerDescStarted = false
 
+-- Cash classification is kept only for Auto Loot's touch fallback
+-- (see features/17_interactions.lua); Cash ESP itself lives in 08_cash_esp.lua.
 local CASH_WORDS = { "cash", "money", "banknote", "dollarbill", "dollar", "moneystack", "cashstack", "moneypile", "cashpile", "loosecash", "loosemoney", "droppedcash", "droppedmoney", "moneybag", "cashbag", "lootbag", "duffelbag", "duffel", "bill", "bills", "buck", "bucks", "coin", "coins", "payday", "paycheck", "stack", "налич", "деньг", "денег", "денеж", "доллар", "монет", "банкнот", "купюр", "мешокденег", "рубл" }
 local RESOURCE_WORDS = { "jewel", "jewelry", "jewellery", "diamond", "diamonds", "gold", "goldbar", "necklace", "ring", "rings", "watch", "watches", "ruby", "rubies", "emerald", "sapphire", "gem", "gems", "crystal", "crystals", "artifact", "artifacts", "painting", "relic", "treasure", "valuable", "valuables", "silver", "platinum", "ingot", "ingots", "ore", "loot", "crate", "lockbox", "vault", "briefcase", "register", "stash", "package", "parcel", "reward", "supply", "airdrop", "amethyst", "topaz", "opal", "pearl", "quartz", "uranium", "plutonium", "titanium", "copper", "cobalt", "obsidian", "bullion", "nugget", "mineral", "resource", "token", "алмаз", "бриллиант", "золот", "слит", "ожерель", "кольц", "часы", "часов", "рубин", "изумруд", "сапфир", "кристалл", "артефакт", "картин", "реликви", "сокровищ", "ценност", "серебр", "платин", "руда", "лут", "сундук", "сейф", "чемодан", "посылк", "наград", "припас", "аметист", "топаз", "опал", "жемчуг", "кварц", "уран", "титан", "медь", "кобальт", "обсидиан", "минерал", "самородок", "самоцвет" }
 local PICKUP_EXCLUDE = { "cashier", "cashregister", "cashmachine", "cashback", "moneytree", "billboard", "billiard", "machine", "store", "shop", "button", "frame", "icon", "sound", "particle", "effect", "spawn", "safezone", "hitbox", "objective", "teleport", "door", "prompt", "detector", "ui", "gui", "hud", "display", "sign", "label", "кассир", "касса", "банкомат", "магазин", "вывеска", "витрина", "терминал", "кнопка", "табличк" }
@@ -1823,7 +1824,6 @@ local function parseAmountValue(val)
         if xCount then return Util.parseNumber(xCount) end
         local num2 = s:match("^%s*([%d][%d,%.]*%s*[KkMmBb]?)%s*[xX]?%s*$")
         if num2 then return Util.parseNumber(num2) end
-        -- Attribute values like "Cash: 1250" or "Amount 250".
         local low = Util.lowerText(s)
         if low:find("cash", 1, true) or low:find("money", 1, true) or low:find("amount", 1, true)
             or low:find("worth", 1, true) or low:find("reward", 1, true) or low:find("value", 1, true)
@@ -1861,9 +1861,7 @@ local function textAmountInfo(text)
         local n = Util.parseNumber(bare)
         if n then return n, 12 end
     end
-    -- Currency symbols / emoji around a plain number ("💵 2.5K", "1 250 ₽")
-    -- still count as a bare amount, but only when the whole text is just an
-    -- optional symbol + number (never arbitrary sentences like "You have 5").
+    -- Currency symbols / emoji around a plain number ("💵 2.5K", "1 250 ₽").
     local spaced = s
     for _ = 1, 3 do
         local collapsed = spaced:gsub("(%d)\194\160(%d%d%d)", "%1%2"):gsub("(%d) (%d%d%d)", "%1%2")
@@ -1878,7 +1876,7 @@ local function textAmountInfo(text)
     return nil, nil
 end
 
-local function detectAmount(inst, forCash)
+local function detectAmount(inst)
     local best, bestScore = nil, 1000
     local function consider(val, score)
         if val == nil or not score or score >= bestScore then return end
@@ -1919,7 +1917,6 @@ local function detectAmount(inst, forCash)
         if not obj then return end
         inspectAttrs(obj, bonus)
         local cls = obj.ClassName
-        -- All ValueBase classes end with "Value"; ClassName is a cheap safe read.
         if type(cls) == "string" and cls:sub(-5) == "Value" then
             local score = amountNameScore(obj.Name)
             local okVal, val = pcall(function() return obj.Value end)
@@ -1933,7 +1930,6 @@ local function detectAmount(inst, forCash)
             end
         end
         inspectText(obj, bonus)
-        -- Last-resort hint: an object name such as "CashStack_250" / "Money (75)".
         if fallback and type(obj.Name) == "string" then
             local n, sc = textAmountInfo(obj.Name)
             if n then consider(n, sc + (bonus or 0) + 14) end
@@ -1943,10 +1939,9 @@ local function detectAmount(inst, forCash)
     local okD, desc = pcall(function() return inst:GetDescendants() end)
     if okD and type(desc) == "table" then
         for i = 1, math.min(#desc, 140) do
-            inspectOne(desc[i], 1, forCash)
+            inspectOne(desc[i], 1, false)
         end
     end
-    -- Amounts sometimes live on the parent model / folder instead of the part.
     if not best then
         local anc = inst.Parent
         for _ = 1, 3 do
@@ -1954,25 +1949,6 @@ local function detectAmount(inst, forCash)
             inspectAttrs(anc, 2)
             local n, sc = textAmountInfo(anc.Name)
             if n then consider(n, sc + 2) end
-            if forCash then
-                local okC, kids = pcall(function() return anc:GetChildren() end)
-                if okC and type(kids) == "table" then
-                    for i = 1, math.min(#kids, 24) do
-                        local kid = kids[i]
-                        if kid ~= inst then
-                            inspectAttrs(kid, 2)
-                            local kcls = kid.ClassName
-                            if type(kcls) == "string" and kcls:sub(-5) == "Value" then
-                                local kscore = amountNameScore(kid.Name)
-                                if kscore then
-                                    local okV, val = pcall(function() return kid.Value end)
-                                    if okV then consider(val, kscore + 2) end
-                                end
-                            end
-                        end
-                    end
-                end
-            end
             anc = anc.Parent
         end
         if not best then
@@ -1985,7 +1961,6 @@ end
 
 local function bestLabelText(inst)
     if not inst then return nil end
-    -- Cheap early out: only objects that actually contain a GUI/label can carry a text hint.
     local hasLabel = inst:FindFirstChildWhichIsA("BillboardGui", true)
         or inst:FindFirstChildWhichIsA("SurfaceGui", true)
         or inst:FindFirstChildWhichIsA("TextLabel", true)
@@ -2028,7 +2003,6 @@ function Markers.classify(inst, name)
         if anc and anc ~= workspace and pickupExcluded(anc.Name) then excluded = true end
     end
     if not cashHit and not resHit then
-        -- Check attributes that name the object itself (e.g. Type = "Cash" / Kind = "Diamond").
         local ok, attrs = pcall(function() return inst:GetAttributes() end)
         if ok and type(attrs) == "table" then
             for _, val in pairs(attrs) do
@@ -2041,7 +2015,6 @@ function Markers.classify(inst, name)
     end
     if not cashHit and not resHit then return nil end
     if excluded then return nil end
-    -- Something like "LootBag" is cash; "DiamondRing" is a resource.
     if cashHit and (not resHit or matchPickupWords(combined, CASH_PRIORITY_WORDS)) then
         return "Cash"
     end
@@ -2049,45 +2022,9 @@ function Markers.classify(inst, name)
     return "Cash"
 end
 
--- Marker geometry. Cash markers use the cropped banknote sprite with the
--- amount underneath; level-3 bank cash adds its ready/respawn status.
--- Resource markers remain a slim horizontal pill.
-local MARKER_BASE_W = 78
-local MARKER_MAX_W = 164
-local MARKER_FULL_H = 76
-local MARKER_COMPACT_H = 50
+-- Resource markers are slim horizontal pills.
 local MARKER_RES_H = 32
 
--- Cropped banknote from the ROB RUN inventory sprite sheet.
-local CASH_ICON_ASSET = "rbxassetid://116116759526223"
-local CASH_ICON_RECT_OFFSET = Vector2.new(442, 910)
-local CASH_ICON_RECT_SIZE = Vector2.new(118, 80)
-local BANK_CASH_NAME = "LootNode_BankCash"
-local BANK_CASH_READY_TEXT = "$10K - $100K"
-local BANK_CASH_RESPAWN_COLOR = Color3.fromRGB(255, 55, 80)
-
-local function getAttributeRecursive(instance, attributeName)
-    if not instance then return nil end
-    local ok, value = pcall(function() return instance:GetAttribute(attributeName) end)
-    if ok and value ~= nil then return value end
-    local descendants = instance:GetDescendants()
-    for _, child in ipairs(descendants) do
-        local childOk, childValue = pcall(function() return child:GetAttribute(attributeName) end)
-        if childOk and childValue ~= nil then return childValue end
-    end
-    return nil
-end
-
-local function isLevel3BankCash(instance)
-    if not instance or not instance:IsA("Model") or instance.Name ~= BANK_CASH_NAME then return false end
-    return tonumber(getAttributeRecursive(instance, "RRLevel")) == 3
-end
-
-local function getServerTimeNow()
-    local ok, value = pcall(function() return workspace:GetServerTimeNow() end)
-    if ok and type(value) == "number" then return value end
-    return os.time()
-end
 local function textCharLen(s)
     local _, count = string.gsub(s or "", "[^\128-\191]", "")
     return count
@@ -2115,31 +2052,8 @@ local function cleanMarkerLabel(value, maxChars)
 end
 
 -- Returns the display title and the separate amount chip text ("" hides the chip).
-local function markerText(kind, inst, amount)
+local function markerText(inst, amount)
     local label = bestLabelText(inst)
-    if kind == "Cash" then
-        local amountLabel = ""
-        if amount and amount > 0 and amount < 1e15 then
-            amountLabel = "$" .. Util.formatNumber(amount)
-        end
-        local title = nil
-        if label then
-            local low = Util.lowerText(label)
-            local cashWord = low:find("cash", 1, true) or low:find("money", 1, true)
-                or low:find("налич", 1, true) or low:find("деньг", 1, true) or low:find("монет", 1, true)
-            local isMoney = low:find("$", 1, true) ~= nil or Util.parseMoneyText(label) ~= nil
-            -- Labels that already are an amount ("$50", "Cash: $50") would
-            -- duplicate the amount chip, so only clean names become the title.
-            if not isMoney and textCharLen(label) <= 24 then
-                local cleaned = cleanMarkerLabel(label)
-                if cleaned ~= "" then title = truncateText(cleaned, 18) end
-            elseif cashWord and textCharLen(label) <= 24 and not low:find("%d") then
-                local cleaned = cleanMarkerLabel(label)
-                if cleaned ~= "" then title = truncateText(cleaned, 18) end
-            end
-        end
-        return title or "Cash", amountLabel
-    end
     local src = label or inst.Name
     local title = cleanMarkerLabel(src):gsub("%s*[xX×]%s*%d[%d,%.]*%s*$", "")
     if title == "" then title = "Resource" end
@@ -2151,88 +2065,12 @@ local function markerText(kind, inst, amount)
     return title, amountLabel
 end
 
-local function setMarkerText(entry, kind, inst, amount)
-    entry.IsLevel3BankCash = (kind == "Cash") and isLevel3BankCash(inst)
-    if entry.IsLevel3BankCash then
-        entry.Text = BANK_CASH_READY_TEXT
-        entry.AmountLabel = ""
-    else
-        entry.Text, entry.AmountLabel = markerText(kind, inst, amount)
-    end
+local function setMarkerText(entry, inst, amount)
+    entry.Text, entry.AmountLabel = markerText(inst, amount)
 end
 
 local function markerApplyStyle(entry, baseColor)
     if not entry or not baseColor then return end
-    if entry.Kind == "Cash" then
-        -- Cash card palette: deep tinted glass, luminous border, vivid
-        -- banknote art and a bright amount chip that matches the outline.
-        local cardTop = Color3.fromRGB(25, 30, 36):Lerp(baseColor, 0.13)
-        local cardBottom = Color3.fromRGB(8, 10, 14):Lerp(baseColor, 0.045)
-        if entry.CardGradient then
-            entry.CardGradient.Color = ColorSequence.new(cardTop, cardBottom)
-            entry.CardGradient.Rotation = 90
-        end
-        if entry.Card then entry.Card.BackgroundColor3 = cardTop end
-        if entry.CardStroke then entry.CardStroke.Color = Util.lighten(baseColor, 0.32) end
-        if entry.CardStrokeGradient then
-            entry.CardStrokeGradient.Color = ColorSequence.new(
-                Util.lighten(baseColor, 0.74), Util.darken(baseColor, 0.02), Util.lighten(baseColor, 0.52)
-            )
-            entry.CardStrokeGradient.Rotation = 25
-        end
-        if entry.Sheen then entry.Sheen.BackgroundColor3 = Util.lighten(baseColor, 0.88) end
-        if entry.TopAccent then entry.TopAccent.BackgroundColor3 = baseColor end
-        if entry.TopAccentGradient then
-            entry.TopAccentGradient.Color = ColorSequence.new(Util.lighten(baseColor, 0.55), baseColor)
-            entry.TopAccentGradient.Transparency = NumberSequence.new({
-                NumberSequenceKeypoint.new(0, 1),
-                NumberSequenceKeypoint.new(0.3, 0.04),
-                NumberSequenceKeypoint.new(0.7, 0.04),
-                NumberSequenceKeypoint.new(1, 1),
-            })
-        end
-        if entry.Pointer then entry.Pointer.BackgroundColor3 = Color3.fromRGB(8, 11, 14):Lerp(baseColor, 0.08) end
-        if entry.PointerStroke then
-            entry.PointerStroke.Color = Util.lighten(baseColor, 0.24)
-            entry.PointerStroke.Transparency = 0.22
-        end
-        if entry.IconBadge then entry.IconBadge.BackgroundColor3 = Util.lighten(baseColor, 0.24) end
-        if entry.IconBadgeGradient then
-            entry.IconBadgeGradient.Color = ColorSequence.new(Util.lighten(baseColor, 0.3), Util.darken(baseColor, 0.46))
-            entry.IconBadgeGradient.Rotation = 40
-        end
-        if entry.IconBadgeStroke then entry.IconBadgeStroke.Color = Util.lighten(baseColor, 0.76) end
-        if entry.BackGradient then
-            entry.BackGradient.Color = ColorSequence.new(Util.lighten(baseColor, 0.08), Util.darken(baseColor, 0.4))
-            entry.BackGradient.Rotation = 35
-        end
-        if entry.BackStroke then entry.BackStroke.Color = Util.lighten(baseColor, 0.52) end
-        if entry.IconGradient then
-            entry.IconGradient.Color = ColorSequence.new(Util.lighten(baseColor, 0.46), Util.darken(baseColor, 0.08))
-            entry.IconGradient.Rotation = 35
-        end
-        if entry.IconStroke then entry.IconStroke.Color = Util.lighten(baseColor, 0.74) end
-        if entry.InnerStroke then entry.InnerStroke.Color = Util.lighten(baseColor, 0.96) end
-        if entry.CoinGradient then
-            entry.CoinGradient.Color = ColorSequence.new(Color3.fromRGB(255, 255, 250), Util.lighten(baseColor, 0.52))
-        end
-        if entry.CoinStroke then entry.CoinStroke.Color = Util.darken(baseColor, 0.62) end
-        if entry.CoinText then entry.CoinText.TextColor3 = Util.darken(baseColor, 0.8) end
-        if entry.AmountChip then entry.AmountChip.BackgroundColor3 = Color3.fromRGB(8, 11, 15):Lerp(baseColor, 0.1) end
-        if entry.AmountGradient then
-            entry.AmountGradient.Color = ColorSequence.new(Util.darken(baseColor, 0.34), Util.darken(baseColor, 0.14))
-            entry.AmountGradient.Rotation = 90
-        end
-        if entry.AmountStroke then
-            entry.AmountStroke.Color = Util.lighten(baseColor, 0.5)
-            entry.AmountStroke.Transparency = 0.13
-        end
-        if entry.AmountText then entry.AmountText.TextColor3 = Color3.fromRGB(248, 255, 251):Lerp(baseColor, 0.18) end
-        if entry.AmountOutline then entry.AmountOutline.Color = Util.darken(baseColor, 0.74) end
-        if entry.Label then entry.Label.TextColor3 = Util.lighten(baseColor, 0.62) end
-        entry.LastBase = baseColor
-        return
-    end
     if entry.PillStroke then entry.PillStroke.Color = Util.lighten(baseColor, 0.1) end
     if entry.PillStrokeGradient then
         entry.PillStrokeGradient.Color = ColorSequence.new(Util.lighten(baseColor, 0.62), Util.darken(baseColor, 0.28))
@@ -2274,70 +2112,6 @@ local function markerApplyText(entry)
     local amount = entry.AmountLabel or ""
     if entry.Label and entry.Label.Text ~= text then entry.Label.Text = text end
     if entry.AmountText and entry.AmountText.Text ~= amount then entry.AmountText.Text = amount end
-    if entry.Kind == "Cash" then
-        if entry.IsLevel3BankCash then
-            local cardW, cardH = 150, 76
-            if entry.Card then entry.Card.Size = UDim2.fromOffset(cardW, cardH) end
-            if entry.Shadow then entry.Shadow.Size = UDim2.fromOffset(cardW, cardH) end
-            if entry.TopAccent then
-                entry.TopAccent.Position = UDim2.new(0, 18, 0, 1)
-                entry.TopAccent.Size = UDim2.new(1, -36, 0, 2)
-            end
-            if entry.Label then
-                entry.Label.Position = UDim2.new(0, 5, 0, 5)
-                entry.Label.Size = UDim2.new(1, -10, 0, 16)
-                entry.Label.TextSize = 11.5
-            end
-            if entry.MoneySprite then
-                entry.MoneySprite.Visible = true
-                entry.MoneySprite.Position = UDim2.new(0.5, 0, 0, 24)
-                entry.MoneySprite.Size = UDim2.fromOffset(62, 42)
-            end
-            if entry.AmountChip then entry.AmountChip.Visible = false end
-            if entry.Pointer then entry.Pointer.Position = UDim2.new(0.5, 0, 0.5, math.floor(cardH / 2) - 1) end
-            return
-        end
-        local hasAmount = #amount > 0
-        local chipW = 0
-        if hasAmount then chipW = math.clamp(textCharLen(amount) * 8.6 + 24, 46, 132) end
-        local labelW = math.clamp(textCharLen(text) * 6.4 + 20, 38, 128)
-        local cardW = math.clamp(math.max(MARKER_BASE_W, chipW + 16, labelW + 16), MARKER_BASE_W, MARKER_MAX_W)
-        local cardH = hasAmount and MARKER_FULL_H or MARKER_COMPACT_H
-        if entry.Card then entry.Card.Size = UDim2.fromOffset(cardW, cardH) end
-        if entry.Shadow then entry.Shadow.Size = UDim2.fromOffset(cardW, cardH) end
-        if entry.TopAccent then
-            entry.TopAccent.Position = UDim2.new(0, 18, 0, 1)
-            entry.TopAccent.Size = UDim2.new(1, -36, 0, 2)
-        end
-        if entry.Sheen then
-            entry.Sheen.Position = UDim2.new(0, 4, 0, 3)
-            entry.Sheen.Size = UDim2.new(1, -8, 0, math.max(10, math.floor(cardH * 0.34)))
-        end
-        if entry.IconBadge then
-            entry.IconBadge.Visible = false
-            entry.IconBadge.Position = UDim2.new(0.5, 0, 0, hasAmount and 7 or 5)
-            entry.IconBadge.Size = UDim2.fromOffset(38, hasAmount and 26 or 25)
-        end
-        if entry.MoneySprite then
-            entry.MoneySprite.Visible = true
-            entry.MoneySprite.Position = UDim2.new(0.5, 0, 0, hasAmount and 4 or 3)
-            entry.MoneySprite.Size = UDim2.fromOffset(44, hasAmount and 30 or 28)
-        end
-        if entry.AmountChip then
-            entry.AmountChip.Visible = hasAmount
-            entry.AmountChip.Position = UDim2.new(0.5, 0, 0, 36)
-            entry.AmountChip.Size = UDim2.fromOffset(chipW, 21)
-        end
-        if entry.Label then
-            local labelY = hasAmount and 58 or 31
-            entry.Label.Position = UDim2.new(0, 4, 0, labelY)
-            entry.Label.Size = UDim2.new(1, -8, 0, 14)
-        end
-        if entry.Pointer then
-            entry.Pointer.Position = UDim2.new(0.5, 0, 0.5, math.floor(cardH / 2) - 1)
-        end
-        return
-    end
     if entry.Pill then
         local iconSlot = 26
         local iconX = 5
@@ -2372,140 +2146,6 @@ end
 local function createMarkerGui(kind, entry)
     local layer = State.Layers and State.Layers.Markers
     if not layer then return end
-    if kind == "Cash" then
-        -- ---- Premium vertical cash card -------------------------------------
-        --  [ banknote badge ]
-        --  [   $1,250 chip  ]   <- amount sits directly under the icon
-        --  [      Cash      ]
-        local holder = new("Frame", {
-            Name = "CashMarker", BackgroundTransparency = 1, BorderSizePixel = 0,
-            AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(180, 90),
-            Visible = false, ZIndex = 4, Parent = layer,
-        })
-        local shadow = new("Frame", {
-            Name = "Shadow", BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.5,
-            BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 4),
-            Size = UDim2.fromOffset(MARKER_BASE_W, MARKER_COMPACT_H), ZIndex = 4, Parent = holder,
-        }, { corner(14) })
-        local pointer = new("Frame", {
-            Name = "Pointer", BackgroundColor3 = Color3.fromRGB(12, 26, 20), BorderSizePixel = 0,
-            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, MARKER_FULL_H // 2 - 1),
-            Size = UDim2.fromOffset(10, 10), Rotation = 45, ZIndex = 4, Parent = holder,
-        }, { corner(2) })
-        local pointerStroke = new("UIStroke", { Thickness = 1.2, Transparency = 0.25, Parent = pointer })
-        local card = new("Frame", {
-            Name = "Card", BackgroundColor3 = Color3.fromRGB(16, 24, 20), BackgroundTransparency = 0,
-            BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-            Size = UDim2.fromOffset(MARKER_BASE_W, MARKER_COMPACT_H), ZIndex = 5, Parent = holder,
-        }, { corner(14) })
-        local cardGradient = new("UIGradient", { Rotation = 90, Parent = card })
-        local cardStroke = new("UIStroke", { Thickness = 1.3, Transparency = 0.05, Parent = card })
-        local cardStrokeGradient = new("UIGradient", { Rotation = 25, Parent = cardStroke })
-        local sheen = new("Frame", {
-            Name = "Sheen", BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.88,
-            BorderSizePixel = 0, Position = UDim2.new(0, 4, 0, 3), Size = UDim2.new(1, -8, 0, 24),
-            ZIndex = 5, Parent = card,
-        }, { corner(10) })
-        local topAccent = new("Frame", {
-            Name = "TopAccent", BackgroundColor3 = Color3.fromRGB(90, 235, 145), BackgroundTransparency = 0,
-            BorderSizePixel = 0, Position = UDim2.new(0, 18, 0, 1), Size = UDim2.new(1, -36, 0, 2),
-            ZIndex = 7, Parent = card,
-        }, { corner(1) })
-        local topAccentGradient = new("UIGradient", { Parent = topAccent })
-
-        -- Banknote badge (top of the card).
-        local badge = new("Frame", {
-            Name = "IconBadge", BackgroundColor3 = Color3.fromRGB(64, 205, 125), BorderSizePixel = 0,
-            AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 7),
-            Size = UDim2.fromOffset(38, 26), ZIndex = 6, Parent = card,
-        }, { corner(8) })
-        local badgeGradient = new("UIGradient", { Rotation = 40, Parent = badge })
-        local badgeStroke = new("UIStroke", { Thickness = 1, Transparency = 0.16, Parent = badge })
-        local back = new("Frame", {
-            Name = "BillBack", BackgroundColor3 = Color3.fromRGB(48, 165, 98), BorderSizePixel = 0,
-            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.46),
-            Size = UDim2.new(0.62, 0, 0.5, 0), Rotation = -9, ZIndex = 6, Parent = badge,
-        }, { corner(2) })
-        local backGradient = new("UIGradient", { Rotation = 35, Parent = back })
-        local backStroke = new("UIStroke", { Thickness = 1, Transparency = 0.2, Parent = back })
-        local bill = new("Frame", {
-            Name = "Bill", BackgroundColor3 = Color3.fromRGB(112, 246, 162), BorderSizePixel = 0,
-            ClipsDescendants = true, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.56),
-            Size = UDim2.new(0.68, 0, 0.52, 0), Rotation = 4, ZIndex = 7, Parent = badge,
-        }, { corner(3) })
-        local billGradient = new("UIGradient", { Rotation = 35, Parent = bill })
-        local billStroke = new("UIStroke", { Thickness = 1.1, Transparency = 0.04, Parent = bill })
-        new("Frame", {
-            Name = "Shine", BackgroundColor3 = Color3.fromRGB(255, 255, 255), BackgroundTransparency = 0.6,
-            BorderSizePixel = 0, Position = UDim2.new(0.08, 0, -0.4, 0), Size = UDim2.new(0.16, 0, 1.8, 0),
-            Rotation = 18, ZIndex = 8, Parent = bill,
-        })
-        local print = new("Frame", {
-            Name = "Print", BackgroundTransparency = 1, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -5, 1, -5), ZIndex = 8, Parent = bill,
-        }, { corner(2) })
-        local innerStroke = new("UIStroke", { Thickness = 1, Transparency = 0.4, Parent = print })
-        local coin = new("Frame", {
-            Name = "Coin", BackgroundColor3 = Color3.fromRGB(244, 255, 248), BorderSizePixel = 0,
-            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-            Size = UDim2.new(0.38, 0, 0.78, 0), ZIndex = 9, Parent = bill,
-        }, { corner(99) })
-        local coinGradient = new("UIGradient", { Rotation = 90, Parent = coin })
-        local coinStroke = new("UIStroke", { Thickness = 1, Transparency = 0.28, Parent = coin })
-        local coinText = new("TextLabel", {
-            BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-            Size = UDim2.fromScale(1, 1), Font = Enum.Font.GothamBlack, TextSize = 9, TextScaled = true,
-            TextColor3 = Color3.fromRGB(18, 74, 42), Text = "$", ZIndex = 10, Parent = coin,
-        })
-
-        -- Amount tag directly under the banknote badge.
-        local chip = new("Frame", {
-            Name = "AmountChip", BackgroundColor3 = Color3.fromRGB(12, 26, 20), BorderSizePixel = 0,
-            AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 36),
-            Size = UDim2.fromOffset(60, 21), Visible = false, ZIndex = 8, Parent = card,
-        }, { corner(9) })
-        local chipGradient = new("UIGradient", { Rotation = 90, Parent = chip })
-        local chipStroke = new("UIStroke", { Color = Color3.fromRGB(160, 255, 195), Thickness = 1.1, Transparency = 0.12, Parent = chip })
-        local amountText = new("TextLabel", {
-            Name = "Amount", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -4, 1, 0),
-            Font = Enum.Font.GothamBlack, TextSize = 14.5, TextColor3 = Color3.fromRGB(240, 255, 246),
-            TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Center,
-            TextTruncate = Enum.TextTruncate.AtEnd, Text = "", ZIndex = 9, Parent = chip,
-        })
-        local amountOutline = new("UIStroke", { Thickness = 1, Color = Color3.fromRGB(6, 24, 14), Transparency = 0.35, Parent = amountText })
-        local label = new("TextLabel", {
-            Name = "Label", BackgroundTransparency = 1, Position = UDim2.new(0, 4, 0, 31),
-            Size = UDim2.new(1, -8, 0, 14), Font = Enum.Font.GothamBold, TextSize = 9.5,
-            TextColor3 = Color3.fromRGB(170, 255, 205), TextTransparency = 0.08,
-            TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Center,
-            TextTruncate = Enum.TextTruncate.AtEnd, Text = "Cash", ZIndex = 8, Parent = card,
-        })
-
-        entry.Shadow, entry.Pointer, entry.PointerStroke = shadow, pointer, pointerStroke
-        entry.Card, entry.CardGradient, entry.CardStroke, entry.CardStrokeGradient = card, cardGradient, cardStroke, cardStrokeGradient
-        entry.Sheen, entry.TopAccent, entry.TopAccentGradient = sheen, topAccent, topAccentGradient
-        entry.IconBadge, entry.IconBadgeGradient, entry.IconBadgeStroke = badge, badgeGradient, badgeStroke
-        -- Use the real cropped banknote sprite instead of the former drawn dollar badge.
-        badge.Visible = false
-        local moneySprite = new("ImageLabel", {
-            Name = "MoneySprite", BackgroundTransparency = 1, BorderSizePixel = 0,
-            AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 5),
-            Size = UDim2.fromOffset(44, 30), Image = CASH_ICON_ASSET,
-            ImageRectOffset = CASH_ICON_RECT_OFFSET, ImageRectSize = CASH_ICON_RECT_SIZE,
-            ScaleType = Enum.ScaleType.Fit, ZIndex = 9, Parent = card,
-        })
-        entry.MoneySprite = moneySprite
-        entry.BillBack, entry.BackGradient, entry.BackStroke = back, backGradient, backStroke
-        entry.Icon, entry.IconGradient, entry.IconStroke, entry.InnerStroke = bill, billGradient, billStroke, innerStroke
-        entry.Coin, entry.CoinGradient, entry.CoinStroke, entry.CoinText = coin, coinGradient, coinStroke, coinText
-        entry.AmountChip, entry.AmountGradient, entry.AmountStroke = chip, chipGradient, chipStroke
-        entry.AmountText, entry.AmountOutline = amountText, amountOutline
-        entry.Gui, entry.Label, entry.Kind = holder, label, kind
-        markerApplyStyle(entry, Config.ESP.CashColor)
-        markerApplyText(entry)
-        return
-    end
     -- ---- Resource pill ------------------------------------------------------
     local h = MARKER_RES_H
     local holder = new("Frame", {
@@ -2592,18 +2232,14 @@ local function registerMarker(kind, inst, part, amount)
     if bucket[inst] then
         local e = bucket[inst]
         e.Part, e.Amount = part, amount
-        -- Do not overwrite the live respawn countdown during periodic re-scans.
-        if not (kind == "Cash" and e.IsLevel3BankCash) then
-            setMarkerText(e, kind, inst, amount)
-        end
+        setMarkerText(e, inst, amount)
         return e
     end
     local entry = {
         Kind = kind, Inst = inst, Part = part, Amount = amount,
         Text = "", AmountLabel = "", NextAmount = os.clock() + 1.2,
-        NextBankTimer = 0, BankCashRespawn = false,
     }
-    setMarkerText(entry, kind, inst, amount)
+    setMarkerText(entry, inst, amount)
     createMarkerGui(kind, entry)
     if not entry.Gui then return nil end
     bucket[inst] = entry
@@ -2640,33 +2276,27 @@ end
 function Markers.consider(inst, localChar, now)
     if not inst or inst == workspace then return end
     local esp = Config.ESP
-    if not (esp.Cash or (esp.Enabled and esp.Resources)) then return end
+    if not (esp.Enabled and esp.Resources) then return end
     if ownedByCharacter(inst, localChar) then return end
-    local kind = (inst:IsA("Model") and inst.Name == BANK_CASH_NAME) and "Cash" or Markers.cachedClassify(inst, now)
-    if not kind then return end
-    if kind == "Cash" and not esp.Cash then return end
-    if kind == "Resources" and not (esp.Enabled and esp.Resources) then return end
-    -- Do not register a child when a parent object is already tracked.
+    local kind = Markers.cachedClassify(inst, now)
+    if kind ~= "Resources" then return end
     local anc = inst.Parent
     while anc and anc ~= workspace do
-        if Markers.Cash[anc] or Markers.Resources[anc] then return end
+        if Markers.Resources[anc] then return end
         anc = anc.Parent
     end
     local part = findBasePart(inst)
     if not part then return end
-    -- If this model owns previously tracked children, drop those children.
     if inst:IsA("Model") then
-        for _, otherKind in ipairs(MARKER_KINDS) do
-            local bucket = Markers[otherKind]
-            for otherInst, otherEntry in pairs(bucket) do
-                if otherInst ~= inst and otherInst:IsDescendantOf(inst) then
-                    removeMarker(otherKind, otherInst, otherEntry)
-                end
+        local bucket = Markers.Resources
+        for otherInst, otherEntry in pairs(bucket) do
+            if otherInst ~= inst and otherInst:IsDescendantOf(inst) then
+                removeMarker("Resources", otherInst, otherEntry)
             end
         end
     end
-    local amount = detectAmount(inst, kind == "Cash")
-    registerMarker(kind, inst, part, amount)
+    local amount = detectAmount(inst)
+    registerMarker("Resources", inst, part, amount)
 end
 
 function Markers.startScan(now)
@@ -2685,7 +2315,7 @@ function Markers.ensureDescConnection()
     Util.connect(workspace.DescendantAdded, function(inst)
         if not State.Alive then return end
         local esp = Config.ESP
-        if not (esp.Cash or (esp.Enabled and esp.Resources)) then return end
+        if not (esp.Enabled and esp.Resources) then return end
         if not State.MarkerWasActive then return end
         if inst:IsA("Model") or inst:IsA("BasePart") or inst:IsA("Tool") or inst:IsA("Accoutrement") then
             if not State.MarkerAdded[inst] then
@@ -2698,10 +2328,9 @@ end
 
 function Markers.processBatch(now)
     local esp = Config.ESP
-    if not (esp.Cash or (esp.Enabled and esp.Resources)) then return end
+    if not (esp.Enabled and esp.Resources) then return end
     local localChar = Util.getLocalCharacter()
     local startT = os.clock()
-    -- Newly streamed / spawned candidates (bounded per frame).
     local added = State.MarkerAddedList
     local head = State.MarkerAddedHead or 1
     if head <= #added then
@@ -2727,30 +2356,6 @@ function Markers.processBatch(now)
         table.clear(added)
         State.MarkerAddedHead = 1
     end
-    -- Priority pass for ROB RUN's bank-cash nodes. The general workspace scan
-    -- remains incremental, while this small known folder makes the level-3
-    -- banknote + RREmptyUntil countdown appear immediately after streaming.
-    if esp.Cash and now >= (State.BankCashPriorityAt or 0) then
-        State.BankCashPriorityAt = now + 0.9
-        local lootMap = workspace:FindFirstChild("LootyMap")
-        local interact = lootMap and lootMap:FindFirstChild("RRInteract")
-        if interact then
-            local okDesc, descendants = pcall(function() return interact:GetDescendants() end)
-            if okDesc and type(descendants) == "table" then
-                local checked = 0
-                for _, candidate in ipairs(descendants) do
-                    if candidate:IsA("Model") and candidate.Name == BANK_CASH_NAME then
-                        Markers.consider(candidate, localChar, now)
-                        checked += 1
-                        if checked >= 80 then break end
-                    end
-                end
-            end
-        end
-    end
-
-    -- Incremental full workspace scan with a work stack: bounded both by node
-    -- count and time so there is never a single-frame hitch.
     local scan = State.MarkerScan
     if not scan.Active and now >= (State.MarkerNextFull or 0) then
         Markers.startScan(now)
@@ -2780,7 +2385,7 @@ end
 
 function Markers.update()
     local esp = Config.ESP
-    local active = (esp.Cash or (esp.Enabled and esp.Resources))
+    local active = esp.Enabled and esp.Resources
     if not active then
         if State.MarkerWasActive then
             State.MarkerWasActive = false
@@ -2803,7 +2408,7 @@ function Markers.update()
         State.MarkerNextFull = 0
         Markers.ensureDescConnection()
     end
-    local mask = (esp.Cash and "c" or "") .. (esp.Resources and "r" or "")
+    local mask = "r"
     if State.MarkerMask ~= mask then
         State.MarkerMask = mask
         local scan = State.MarkerScan
@@ -2812,7 +2417,6 @@ function Markers.update()
         State.MarkerAdded, State.MarkerAddedList, State.MarkerAddedHead = {}, {}, 1
     end
     Markers.processBatch(now)
-    -- Positions/labels are updated every frame; only amounts/cleanup stay throttled.
     if now >= (State.MarkerNextCleanup or 0) then
         State.MarkerNextCleanup = now + 1.0
         cleanupMarkers()
@@ -2823,98 +2427,47 @@ function Markers.update()
     local localPos = Vector3.zero
     local root = Util.getLocalRoot()
     if root then localPos = root.Position end
-    for _, kind in ipairs(MARKER_KINDS) do
-        local bucket = Markers[kind]
-        local enabled = (kind == "Cash" and esp.Cash) or (kind == "Resources" and esp.Enabled and esp.Resources)
-        local minCash = kind == "Cash" and (tonumber(esp.CashMin) or 0) or 0
-        local baseColor = kind == "Cash" and esp.CashColor or esp.ResourceColor
-        for inst, entry in pairs(bucket) do
-            local gui = entry.Gui
-            if gui and gui.Parent and entry.Part and entry.Part.Parent then
-                if kind == "Cash" and inst:IsA("Model") and inst.Name == BANK_CASH_NAME
-                    and now >= (entry.NextBankDetect or 0) then
-                    entry.NextBankDetect = now + 0.5
-                    local wasLevel3 = entry.IsLevel3BankCash == true
-                    local isLevel3 = isLevel3BankCash(inst)
-                    entry.IsLevel3BankCash = isLevel3
-                    if isLevel3 and not wasLevel3 then
-                        -- RRLevel can arrive a moment after the model itself streams in.
-                        entry.BankCashRespawn = false
-                        entry.Text = BANK_CASH_READY_TEXT
-                        entry.AmountLabel = ""
+    local baseColor = esp.ResourceColor
+    local bucket = Markers.Resources
+    for inst, entry in pairs(bucket) do
+        local gui = entry.Gui
+        if gui and gui.Parent and entry.Part and entry.Part.Parent then
+            if now >= (entry.NextAmount or 0) then
+                entry.NextAmount = now + 2.0
+                local amount = detectAmount(inst)
+                entry.Amount = amount
+                setMarkerText(entry, inst, amount)
+            end
+            local pass = entry.Part:IsDescendantOf(workspace)
+            if pass and entry.Inst and entry.Inst:IsDescendantOf(workspace) then
+                local size = entry.Part.Size
+                local world = entry.Part.Position + Vector3.new(0, math.max(size.Y * 0.5, 0.4) + 0.8, 0)
+                local sp, on = cam:WorldToViewportPoint(world)
+                local dist = (entry.Part.Position - localPos).Magnitude
+                if on and sp.Z > 0 and dist <= esp.MaxDistance then
+                    if not gui.Visible then gui.Visible = true end
+                    gui.Position = UDim2.fromOffset(sp.X, sp.Y)
+                    local amountLabel = entry.AmountLabel or ""
+                    if entry.Label.Text ~= (entry.Text or "")
+                        or (entry.AmountText and entry.AmountText.Text ~= amountLabel)
+                        or (entry.AmountChip and entry.AmountChip.Visible ~= (#amountLabel > 0)) then
                         markerApplyText(entry)
-                        entry.LastBase = nil
-                    elseif wasLevel3 and not isLevel3 then
-                        -- If the model's level changes, restore the normal generic cash marker.
-                        entry.BankCashRespawn = false
-                        entry.Amount = detectAmount(inst, true)
-                        setMarkerText(entry, kind, inst, entry.Amount)
-                        markerApplyText(entry)
-                        entry.LastBase = nil
                     end
-                end
-                if entry.IsLevel3BankCash then
-                    if now >= (entry.NextBankTimer or 0) then
-                        entry.NextBankTimer = now + 0.2
-                        local emptyUntil = tonumber(getAttributeRecursive(inst, "RREmptyUntil"))
-                        local remaining = emptyUntil and (emptyUntil - getServerTimeNow()) or 0
-                        local respawning = remaining > 0
-                        local timerText = respawning and ("RESPAWN: " .. tostring(math.ceil(remaining)) .. "s") or BANK_CASH_READY_TEXT
-                        if entry.Text ~= timerText or entry.BankCashRespawn ~= respawning then
-                            entry.Text = timerText
-                            entry.BankCashRespawn = respawning
-                            markerApplyText(entry)
-                            entry.LastBase = nil
-                        end
-                    end
-                elseif now >= (entry.NextAmount or 0) then
-                    entry.NextAmount = now + 2.0
-                    local amount = detectAmount(inst, kind == "Cash")
-                    entry.Amount = amount
-                    setMarkerText(entry, kind, inst, amount)
-                end
-                local pass = enabled and entry.Part:IsDescendantOf(workspace)
-                if pass and kind == "Cash" and minCash > 0 and entry.Amount and entry.Amount < minCash then pass = false end
-                if pass and entry.Inst and entry.Inst:IsDescendantOf(workspace) then
-                    local size = entry.Part.Size
-                    local world = entry.Part.Position + Vector3.new(0, math.max(size.Y * 0.5, 0.4) + 0.8, 0)
-                    local sp, on = cam:WorldToViewportPoint(world)
-                    local dist = (entry.Part.Position - localPos).Magnitude
-                    if on and sp.Z > 0 and dist <= esp.MaxDistance then
-                        if not gui.Visible then gui.Visible = true end
-                        gui.Position = UDim2.fromOffset(sp.X, sp.Y)
-                        local amountLabel = entry.AmountLabel or ""
-                        if entry.Label.Text ~= (entry.Text or "")
-                            or (entry.AmountText and entry.AmountText.Text ~= amountLabel)
-                            or (entry.AmountChip and entry.AmountChip.Visible ~= (#amountLabel > 0)) then
-                            markerApplyText(entry)
-                        end
-                        local entryColor = (kind == "Cash" and entry.IsLevel3BankCash and entry.BankCashRespawn)
-                            and BANK_CASH_RESPAWN_COLOR or baseColor
-                        if entry.LastBase ~= entryColor then markerApplyStyle(entry, entryColor) end
-                        local fade = math.clamp(1 - dist / math.max(esp.MaxDistance, 1), 0.25, 1)
-                        local tr = (1 - fade) * 0.35
-                        if math.abs((entry.LastTrans or -1) - tr) > 0.01 then
-                            entry.LastTrans = tr
-                            if kind == "Cash" then
-                                if entry.Label then entry.Label.TextTransparency = 0.06 + tr end
-                                if entry.AmountText then entry.AmountText.TextTransparency = tr end
-                                if entry.AmountChip then entry.AmountChip.BackgroundTransparency = tr * 0.7 end
-                                if entry.AmountStroke then entry.AmountStroke.Transparency = 0.12 + tr * 0.6 end
-                                if entry.Card then entry.Card.BackgroundTransparency = tr * 0.2 end
-                            else
-                                if entry.Label then entry.Label.TextTransparency = tr end
-                                if entry.AmountText then entry.AmountText.TextTransparency = tr end
-                                if entry.AmountChip then entry.AmountChip.BackgroundTransparency = tr end
-                                if entry.AmountStroke then entry.AmountStroke.Transparency = 0.2 + tr * 0.6 end
-                            end
-                        end
-                    elseif gui.Visible then
-                        gui.Visible = false
+                    if entry.LastBase ~= baseColor then markerApplyStyle(entry, baseColor) end
+                    local fade = math.clamp(1 - dist / math.max(esp.MaxDistance, 1), 0.25, 1)
+                    local tr = (1 - fade) * 0.35
+                    if math.abs((entry.LastTrans or -1) - tr) > 0.01 then
+                        entry.LastTrans = tr
+                        if entry.Label then entry.Label.TextTransparency = tr end
+                        if entry.AmountText then entry.AmountText.TextTransparency = tr end
+                        if entry.AmountChip then entry.AmountChip.BackgroundTransparency = tr end
+                        if entry.AmountStroke then entry.AmountStroke.Transparency = 0.2 + tr * 0.6 end
                     end
                 elseif gui.Visible then
                     gui.Visible = false
                 end
+            elseif gui.Visible then
+                gui.Visible = false
             end
         end
     end
@@ -2922,6 +2475,262 @@ end
 
 
 return Markers, MARKER_KINDS, ownedByCharacter
+end)();
+
+-- ============================================================================
+-- MODULE: features/08_cash_esp.lua
+-- Level-3 Bank Cash ESP: подсветка, иконка купюры и таймер респавна.
+-- ============================================================================
+local CashESP = (function()
+local Workspace = workspace
+
+local MONEY_IMAGE = "rbxassetid://116116759526223"
+
+local GREEN_GRADIENT = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 255, 170)),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(220, 255, 255)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 200, 100))
+})
+
+local RED_GRADIENT = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 50, 80)),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 220, 220)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(200, 0, 50))
+})
+
+local CashESP = {
+    Active = false,
+    Folder = nil,
+}
+State.CashESP = CashESP
+
+local tracked = {}
+local generation = 0
+local interactConnRecord = nil
+local loadedNoticeShown = false
+
+local function getAttributeRecursive(obj, attribute)
+    local value = obj:GetAttribute(attribute)
+    if value ~= nil then return value end
+
+    for _, child in ipairs(obj:GetDescendants()) do
+        value = child:GetAttribute(attribute)
+        if value ~= nil then return value end
+    end
+
+    return nil
+end
+
+local function findInteract()
+    local lootyMap = Workspace:FindFirstChild("LootyMap")
+    if not lootyMap then return nil end
+    return lootyMap:FindFirstChild("RRInteract")
+end
+
+local function addESP(obj, espFolder, gen)
+    if not CashESP.Active or gen ~= generation or not State.Alive then return end
+    if not obj or not obj.Parent then return end
+    if not obj:IsA("Model") then return end
+    if obj.Name ~= "LootNode_BankCash" then return end
+    if tracked[obj] then return end
+
+    if tonumber(getAttributeRecursive(obj, "RRLevel")) ~= 3 then
+        return
+    end
+
+    if not espFolder or not espFolder.Parent then return end
+
+    local highlight = Instance.new("Highlight")
+    highlight.Adornee = obj
+    highlight.FillColor = Color3.fromRGB(0, 255, 0)
+    highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+    highlight.FillTransparency = 0.45
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.Parent = espFolder
+
+    local billboard = Instance.new("BillboardGui")
+    billboard.Name = "CashTimer"
+    billboard.Adornee = obj:FindFirstChild("Hitbox") or obj
+    billboard.Size = UDim2.fromOffset(150, 54)
+    billboard.StudsOffset = Vector3.new(0, 3, 0)
+    billboard.AlwaysOnTop = true
+    billboard.Parent = espFolder
+
+    -- Текст над купюрой
+    local label = Instance.new("TextLabel")
+    label.Name = "CashText"
+    label.Size = UDim2.new(1, 0, 0, 28)
+    label.Position = UDim2.fromOffset(0, 0)
+    label.BackgroundTransparency = 1
+    label.Text = "$10K - $100K"
+    label.TextColor3 = Color3.new(1, 1, 1)
+    label.TextSize = 14
+    label.TextScaled = false
+    label.TextStrokeTransparency = 0.35
+    label.Font = Enum.Font.GothamBold
+    label.Parent = billboard
+
+    -- Купюра строго под текстом
+    local moneyIcon = Instance.new("ImageLabel")
+    moneyIcon.Name = "MoneyIcon"
+    moneyIcon.Size = UDim2.fromOffset(50, 35)
+    moneyIcon.Position = UDim2.new(0.5, 0, 1, -2)
+    moneyIcon.AnchorPoint = Vector2.new(0.5, 1)
+    moneyIcon.BackgroundTransparency = 1
+    moneyIcon.Image = MONEY_IMAGE
+    moneyIcon.ImageRectOffset = Vector2.new(442, 910)
+    moneyIcon.ImageRectSize = Vector2.new(118, 80)
+    moneyIcon.ScaleType = Enum.ScaleType.Fit
+    moneyIcon.Parent = billboard
+
+    local gradient = Instance.new("UIGradient")
+    gradient.Color = GREEN_GRADIENT
+    gradient.Offset = Vector2.new(1, 0)
+    gradient.Parent = label
+
+    local tween = TweenService:Create(
+        gradient,
+        TweenInfo.new(
+            2,
+            Enum.EasingStyle.Linear,
+            Enum.EasingDirection.InOut,
+            -1
+        ),
+        {Offset = Vector2.new(-1, 0)}
+    )
+    tween:Play()
+    tracked[obj] = tween
+
+    task.spawn(function()
+        while CashESP.Active and gen == generation and obj.Parent do
+            local emptyUntil = tonumber(
+                getAttributeRecursive(obj, "RREmptyUntil")
+            )
+
+            local now = Workspace:GetServerTimeNow()
+
+            if emptyUntil and emptyUntil > now then
+                label.Text = "RESPAWN: " ..
+                    math.ceil(emptyUntil - now) .. "s"
+                gradient.Color = RED_GRADIENT
+            else
+                label.Text = "$10K - $100K"
+                gradient.Color = GREEN_GRADIENT
+            end
+
+            task.wait(0.5)
+        end
+
+        pcall(function() tween:Cancel() end)
+        if gen == generation and tracked[obj] == tween then
+            tracked[obj] = nil
+        end
+        if not obj.Parent then
+            pcall(function() highlight:Destroy() end)
+            pcall(function() billboard:Destroy() end)
+        end
+    end)
+end
+
+local function scan(interact, espFolder, gen)
+    if not espFolder or not espFolder.Parent then return end
+    for _, obj in ipairs(interact:GetDescendants()) do
+        addESP(obj, espFolder, gen)
+    end
+end
+
+local function connectInteract(interact, gen)
+    if interactConnRecord then
+        local old = interactConnRecord
+        interactConnRecord = nil
+        pcall(function() old.Conn:Disconnect() end)
+    end
+    if not interact or not CashESP.Active or gen ~= generation or not State.Alive then return end
+    local conn = interact.DescendantAdded:Connect(function(obj)
+        task.wait(0.3)
+
+        if not CashESP.Active or gen ~= generation or not State.Alive then return end
+        if not obj or not obj.Parent then return end
+        if obj.Name == "LootNode_BankCash" then
+            addESP(obj, CashESP.Folder, gen)
+        elseif obj.Parent and obj.Parent.Name == "LootNode_BankCash" then
+            addESP(obj.Parent, CashESP.Folder, gen)
+        end
+    end)
+    interactConnRecord = { Conn = conn, Gen = gen }
+end
+
+function CashESP.stop()
+    CashESP.Active = false
+    generation += 1
+    if interactConnRecord then
+        local rec = interactConnRecord
+        interactConnRecord = nil
+        pcall(function() rec.Conn:Disconnect() end)
+    end
+    for obj, tween in pairs(tracked) do
+        if typeof(tween) == "Instance" then pcall(function() tween:Cancel() end) end
+        tracked[obj] = nil
+    end
+    tracked = {}
+    local folder = CashESP.Folder
+    CashESP.Folder = nil
+    if folder then pcall(function() folder:Destroy() end) end
+    local leftover = Workspace:FindFirstChild("Level3CashESP")
+    if leftover then pcall(function() leftover:Destroy() end) end
+end
+
+function CashESP.start()
+    if CashESP.Active then return end
+    generation += 1
+    local gen = generation
+    CashESP.Active = true
+
+    local old = Workspace:FindFirstChild("Level3CashESP")
+    if old then pcall(function() old:Destroy() end) end
+
+    local espFolder = Instance.new("Folder")
+    espFolder.Name = "Level3CashESP"
+    espFolder.Parent = Workspace
+    CashESP.Folder = espFolder
+    tracked = {}
+
+    task.spawn(function()
+        local interact = nil
+        while CashESP.Active and gen == generation and State.Alive do
+            local rr = findInteract()
+            if rr ~= interact then
+                interact = rr
+                connectInteract(rr, gen)
+                if rr then scan(rr, espFolder, gen) end
+            elseif rr then
+                scan(rr, espFolder, gen)
+            end
+            task.wait(rr and 2 or 0.25)
+        end
+        if interactConnRecord and interactConnRecord.Gen == gen then
+            local rec = interactConnRecord
+            interactConnRecord = nil
+            pcall(function() rec.Conn:Disconnect() end)
+        end
+    end)
+
+    if not loadedNoticeShown then
+        loadedNoticeShown = true
+        print("Cash ESP + Money Icon Loaded")
+    end
+end
+
+function CashESP.update()
+    local enabled = State.Alive and Config.ESP and Config.ESP.Cash and true or false
+    if enabled then
+        if not CashESP.Active then CashESP.start() end
+    elseif CashESP.Active then
+        CashESP.stop()
+    end
+end
+
+return CashESP
 end)();
 
 -- ============================================================================
@@ -9505,7 +9314,7 @@ local FIELD_LABELS = {
     ["ESP.Fill"] = "label.fill", ["ESP.Health"] = "label.health", ["ESP.Names"] = "label.names",
     ["ESP.Distance"] = "label.distance", ["ESP.Role"] = "label.role", ["ESP.Glow"] = "label.glow",
     ["ESP.Tracer"] = "label.tracer", ["ESP.BulletTrace"] = "label.bullettrace", ["ESP.Cash"] = "label.cash",
-    ["ESP.CashColor"] = "label.cashcolor", ["ESP.CashMin"] = "label.cashmin", ["ESP.Resources"] = "label.resources",
+    ["ESP.Resources"] = "label.resources",
     ["ESP.ResourceColor"] = "label.resourcecolor", ["ESP.TungSkin"] = "label.tungskin", ["ESP.WireframeChams"] = "label.wirechams",
     ["ESP.WeaponChamsColor"] = "label.weaponchamscolor", ["ESP.WeaponChamsRGB"] = "label.weaponchamsrgb",
     ["ESP.WeaponChamsRGBSpeed"] = "label.weaponchamsrgbspeed", ["ESP.Color"] = "label.color", ["ESP.PoliceColor"] = "label.policecolor",
@@ -10252,7 +10061,7 @@ local PAGE_DEFS = {
         id = "visuals",
         sections = {
             { key = "sec.esp", paths = { "ESP.Enabled", "ESP.MaxDistance", "ESP.Police", "ESP.Criminals", "ESP.Peaceful", "ESP.Box", "ESP.Fill", "ESP.Health", "ESP.Names", "ESP.Distance", "ESP.Role", "ESP.Glow", "ESP.Tracer", "ESP.BulletTrace" } },
-            { key = "sec.cash", paths = { "ESP.Cash", "ESP.CashColor", "ESP.CashMin", "ESP.Resources", "ESP.ResourceColor" } },
+            { key = "sec.cash", paths = { "ESP.Cash", "ESP.Resources", "ESP.ResourceColor" } },
             { key = "sec.colors", paths = { "ESP.Color", "ESP.PoliceColor", "ESP.CriminalColor" } },
             { key = "sec.skin", paths = { "ESP.TungSkin" } },
             { key = "sec.sky", paths = { "Sky.Enabled" } },
@@ -10895,6 +10704,7 @@ function State.Unload()
     if State.WeaponChams then pcall(State.WeaponChams.clear) end
     if Combat.clearBulletTraceTracker then pcall(Combat.clearBulletTraceTracker) end
     if State.HitFeedback then pcall(State.HitFeedback.clear) end
+    if State.CashESP then pcall(State.CashESP.stop) end
     pcall(State.CarFlyCleanup)
     if State.Highlight then
         pcall(function()
@@ -10991,6 +10801,7 @@ local function bindAllRuntime()
         if not State.Alive then return end
         pcall(Combat.heartbeat)
         pcall(Combat.updateBulletTraceTracker)
+        pcall(CashESP.update)
         pcall(Interactions.step)
         pcall(Util.stepAlerts)
         pcall(Combat.stepSpeed)

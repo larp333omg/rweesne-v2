@@ -37,6 +37,7 @@ local function bindAllRuntime()
         if not State.Alive then return end
         pcall(Combat.heartbeat)
         pcall(Combat.updateBulletTraceTracker)
+        pcall(CashESP.update)
         pcall(Interactions.step)
         pcall(Util.stepAlerts)
         pcall(Combat.stepSpeed)

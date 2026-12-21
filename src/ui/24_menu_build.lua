@@ -835,7 +835,7 @@ local FIELD_LABELS = {
     ["ESP.Fill"] = "label.fill", ["ESP.Health"] = "label.health", ["ESP.Names"] = "label.names",
     ["ESP.Distance"] = "label.distance", ["ESP.Role"] = "label.role", ["ESP.Glow"] = "label.glow",
     ["ESP.Tracer"] = "label.tracer", ["ESP.BulletTrace"] = "label.bullettrace", ["ESP.Cash"] = "label.cash",
-    ["ESP.CashColor"] = "label.cashcolor", ["ESP.CashMin"] = "label.cashmin", ["ESP.Resources"] = "label.resources",
+    ["ESP.Resources"] = "label.resources",
     ["ESP.ResourceColor"] = "label.resourcecolor", ["ESP.TungSkin"] = "label.tungskin", ["ESP.WireframeChams"] = "label.wirechams",
     ["ESP.WeaponChamsColor"] = "label.weaponchamscolor", ["ESP.WeaponChamsRGB"] = "label.weaponchamsrgb",
     ["ESP.WeaponChamsRGBSpeed"] = "label.weaponchamsrgbspeed", ["ESP.Color"] = "label.color", ["ESP.PoliceColor"] = "label.policecolor",

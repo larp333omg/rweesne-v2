@@ -714,7 +714,7 @@ local PAGE_DEFS = {
         id = "visuals",
         sections = {
             { key = "sec.esp", paths = { "ESP.Enabled", "ESP.MaxDistance", "ESP.Police", "ESP.Criminals", "ESP.Peaceful", "ESP.Box", "ESP.Fill", "ESP.Health", "ESP.Names", "ESP.Distance", "ESP.Role", "ESP.Glow", "ESP.Tracer", "ESP.BulletTrace" } },
-            { key = "sec.cash", paths = { "ESP.Cash", "ESP.CashColor", "ESP.CashMin", "ESP.Resources", "ESP.ResourceColor" } },
+            { key = "sec.cash", paths = { "ESP.Cash", "ESP.Resources", "ESP.ResourceColor" } },
             { key = "sec.colors", paths = { "ESP.Color", "ESP.PoliceColor", "ESP.CriminalColor" } },
             { key = "sec.skin", paths = { "ESP.TungSkin" } },
             { key = "sec.sky", paths = { "Sky.Enabled" } },

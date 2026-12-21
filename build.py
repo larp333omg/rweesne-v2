@@ -31,6 +31,7 @@ MODULES = [
     "core/06_storage.lua",
     "features/07_esp.lua",
     "features/08_markers.lua",
+    "features/08_cash_esp.lua",
     "features/09_aim.lua",
     "features/10_combat.lua",
     "features/11_freecam.lua",

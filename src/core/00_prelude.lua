@@ -5,7 +5,7 @@
 local Players, RunService, TweenService, UserInputService, CollectionService, Lighting, LocalPlayer, PlayerGui = (function()
 --[[
     RWEESNE v2.0  —  clean rewrite for ROB RUSH
-    Features: Player ESP, Cash ESP (cropped banknote icon + level-3 respawn timer), Resource ESP,
+    Features: Player ESP, Level-3 bank Cash ESP (money icon + respawn timer), Resource ESP,
               Aimlock, Silent Aim, Auto Fire, Trigger Bot, Rapid Fire,
               No Spread, No Recoil, Spin, Anti-Aim, Speed, Auto Arrest, Auto Loot,
               Car Fly, Freecam, 4:3 aspect ratio, Alerts, Configs,

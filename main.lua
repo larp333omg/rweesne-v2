@@ -1,8 +1,8 @@
 -- RWEESNE v2 — точка входа для executor'а.
--- Загружает собранный бандл из репозитория larp333omg/MyPrivateee.
+-- Загружает собранный бандл из репозитория larp333omg/rweesne-v2.
 -- Если executor не поддерживает HttpGet/loadstring, запустите dist/rweesne-v2.lua напрямую.
 
-local SOURCE = "https://raw.githubusercontent.com/larp333omg/MyPrivateee/main/dist/rweesne-v2.lua"
+local SOURCE = "https://raw.githubusercontent.com/larp333omg/rweesne-v2/main/dist/rweesne-v2.lua"
 
 local ok, script = pcall(function()
     return game:HttpGet(SOURCE)

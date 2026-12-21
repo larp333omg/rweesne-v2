@@ -43,8 +43,6 @@ local function defaultConfig()
             PoliceColor = Color3.fromRGB(70, 150, 255),
             CriminalColor = Color3.fromRGB(255, 75, 85),
             Cash = true,
-            CashColor = Color3.fromRGB(90, 235, 145),
-            CashMin = 0,
             Resources = true,
             ResourceColor = Color3.fromRGB(255, 200, 70),
             TungSkin = false,

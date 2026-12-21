@@ -33,6 +33,7 @@ function State.Unload()
     if State.WeaponChams then pcall(State.WeaponChams.clear) end
     if Combat.clearBulletTraceTracker then pcall(Combat.clearBulletTraceTracker) end
     if State.HitFeedback then pcall(State.HitFeedback.clear) end
+    if State.CashESP then pcall(State.CashESP.stop) end
     pcall(State.CarFlyCleanup)
     if State.Highlight then
         pcall(function()
