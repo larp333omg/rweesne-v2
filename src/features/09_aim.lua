@@ -721,7 +721,7 @@ function State.SilentFlash(keepCamera)
     local part, pos = State.SilentPart, State.SilentPos
     if not part or not part.Parent or not pos then return false end
     local now = os.clock()
-    State.RedirectUntil = math.max(State.RedirectUntil or 0, now + 0.3)
+    State.RedirectUntil = math.max(State.RedirectUntil or 0, now + 0.18)
     return true
 end
 

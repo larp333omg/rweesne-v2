@@ -3463,7 +3463,7 @@ function State.SilentFlash(keepCamera)
     local part, pos = State.SilentPart, State.SilentPos
     if not part or not part.Parent or not pos then return false end
     local now = os.clock()
-    State.RedirectUntil = math.max(State.RedirectUntil or 0, now + 0.3)
+    State.RedirectUntil = math.max(State.RedirectUntil or 0, now + 0.18)
     return true
 end
 
@@ -3758,50 +3758,12 @@ local function hasActiveWeapon()
     return named ~= nil and named:FindFirstChild("RRWeaponVisuals") ~= nil
 end
 
-local function silentCanRedirect()
-    if not State.Alive or State.MenuOpen or not State.SilentPartValid or State.TypingCached then return false end
-    local now = os.clock()
-    if Config.Aim.Silent ~= true and now > (State.RedirectUntil or 0) then return false end
-    return State.SilentPart ~= nil and State.SilentPos ~= nil
-end
-
 function Combat.firingNow()
     if not State.Alive then return false end
     if not hasActiveWeapon() then return false end
     local now = os.clock()
     if State.MouseDown and not State.MenuOpen then return true end
-    return (now - (State.LastFireStamp or 0)) <= 0.45
-end
-
-local function noSpreadActive()
-    return State.Alive and Config.Rage.NoSpread and Combat.firingNow()
-end
-
-local function isolatedCameraRay()
-    local cam = workspace.CurrentCamera
-    if not cam then return nil end
-    local cf = cam.CFrame
-    local origin, look = cf.Position, cf.LookVector
-    local prev = State.SilentRayBypass
-    State.SilentRayBypass = true
-    local filter = {}
-    local char = Util.getLocalCharacter()
-    if char then table.insert(filter, char) end
-    local vehicle = localVehicleModel(char)
-    if vehicle and vehicle ~= char then table.insert(filter, vehicle) end
-    local ok, res = pcall(function()
-        local params = RaycastParams.new()
-        params.FilterType = Enum.RaycastFilterType.Exclude
-        params.FilterDescendantsInstances = filter
-        params.IgnoreWater = true
-        return workspace:Raycast(origin, look * 2048, params)
-    end)
-    if not ok then
-        ok, res = pcall(function() return workspace:Raycast(origin, look * 2048) end)
-    end
-    State.SilentRayBypass = prev
-    if ok and res then return res.Position, res.Instance, res.Normal, origin, look end
-    return origin + look * 2048, nil, Vector3.new(0, 1, 0), origin, look
+    return (now - (State.LastFireStamp or 0)) <= 0.2
 end
 
 function Hooks.needed()
@@ -3814,15 +3776,15 @@ function Hooks.install()
     -- The mouse object can be missing in some executors; the workspace
     -- namecall hook (raycasts / camera rays) is still installed without it.
     local mouse = getPlayerMouse()
-    local oldIndex, oldNamecall
+    local oldNamecall
     local function hookFiringNow()
         if not State.Alive or State.MenuOpen or State.TypingCached then return false end
         if not hasActiveWeapon() then return false end
         if State.MouseDown then return true end
         local now = os.clock()
         if now <= (State.RedirectUntil or 0) then return true end
-        if (now - (State.LastFireStamp or 0)) <= 0.35 then return true end
-        if (now - (State.LastToolActivate or 0)) <= 0.35 then return true end
+        if (now - (State.LastFireStamp or 0)) <= 0.15 then return true end
+        if (now - (State.LastToolActivate or 0)) <= 0.2 then return true end
         -- Covers the first click when the game's input handler runs before
         -- our InputBegan connection updates State.MouseDown.
         local ok, pressed = pcall(function() return UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) end)
@@ -3848,65 +3810,13 @@ function Hooks.install()
         if not State.Alive or State.MenuOpen or State.TypingCached or not Config.Rage.NoSpread then return false end
         if not hasActiveWeapon() then return false end
         if State.MouseDown then return true end
-        return (os.clock() - (State.LastFireStamp or 0)) <= 0.45
+        return (os.clock() - (State.LastFireStamp or 0)) <= 0.2
     end
     local function liveCamCF()
         local cam = workspace.CurrentCamera
         local cf = cam and cam.CFrame
         if cf then return cf end
         return State.HookCamCF
-    end
-    local function redirectedMouse(self, key)
-        local silent = hookSilentReady()
-        if silent then
-            local pos, part = State.SilentPos, State.SilentPart
-            local camCF = liveCamCF()
-            local origin = camCF and camCF.Position or Vector3.zero
-            if key == "Hit" then
-                local dir = pos - origin
-                if dir.Magnitude < 0.001 then dir = Vector3.new(0, 0, -1) end
-                -- Aim the Hit CFrame at the target too: many guns build their
-                -- shot direction from mouse.Hit.LookVector.
-                return CFrame.lookAt(pos, pos + dir.Unit)
-            elseif key == "Target" then
-                return part
-            elseif key == "TargetSurface" then
-                return Enum.NormalId.Top
-            elseif key == "UnitRay" then
-                local dir = pos - origin
-                if dir.Magnitude < 0.001 then dir = Vector3.new(0, 0, -1) end
-                return Ray.new(origin, dir.Unit)
-            end
-        end
-        if (not silent) and hookNoSpreadReady() then
-            local hitPos, hitPart, hitNormal, rayOrigin, rayLook = isolatedCameraRay()
-            local camCF = liveCamCF()
-            local look = camCF and camCF.LookVector or rayLook or Vector3.new(0, 0, -1)
-            if key == "Hit" then
-                if not hitPos then return nil end
-                -- Keep the camera LookVector in Hit: guns that derive their
-                -- shot direction from mouse.Hit.LookVector must still fire
-                -- straight along the view instead of world -Z.
-                return CFrame.lookAt(hitPos, hitPos + look)
-            elseif key == "Target" then
-                return hitPart
-            elseif key == "TargetSurface" then
-                return hitNormal or Vector3.new(0, 1, 0)
-            elseif key == "UnitRay" then
-                local origin = camCF and camCF.Position or rayOrigin or Vector3.zero
-                return Ray.new(origin, look)
-            end
-        end
-        return nil
-    end
-    local function newIndex(self, key)
-        if self == mouse and type(key) == "string" then
-            if key == "Hit" or key == "Target" or key == "TargetSurface" or key == "UnitRay" then
-                local ok, special = pcall(redirectedMouse, self, key)
-                if ok and special ~= nil then return special end
-            end
-        end
-        return oldIndex(self, key)
     end
     -- Pure Lua / RaycastParams helpers: no Instance namecalls here, because the
     -- outer workspace:Method() call relies on the active namecall method staying
@@ -3960,21 +3870,23 @@ function Hooks.install()
     -- Only redirect rays that genuinely look like weapon shots. Camera-collision
     -- probes, movement rays, vehicle probes and interaction casts must never be
     -- hijacked: feeding them a shot direction makes the game camera drift/fly.
-    local function hookShotOrigin(origin, direction)
+    local function hookShotOrigin(origin, direction, silentOn)
         if typeof(origin) ~= "Vector3" or typeof(direction) ~= "Vector3" then return false end
         local mag = direction.Magnitude
-        if mag < 0.05 then return false end
+        -- Weapon hitscan rays always cast far. Short casts are camera collision,
+        -- interaction, footstep/ground and vehicle suspension probes; redirecting
+        -- those is what made the camera jump/drift while shooting.
+        if mag < 64 then return false end
         local camCF = liveCamCF()
         if not camCF then return false end
         local dirUnit = direction / mag
         local camPos = camCF.Position
         local camLook = camCF.LookVector
-        local silentOn = Config.Aim.Silent == true
         local atTarget = false
         if silentOn and State.SilentPartValid and State.SilentPos then
             local toTarget = State.SilentPos - origin
             local targetDist = toTarget.Magnitude
-            if targetDist > 0.05 and dirUnit:Dot(toTarget / targetDist) > 0.78 then atTarget = true end
+            if targetDist > 0.05 and dirUnit:Dot(toTarget / targetDist) > 0.85 then atTarget = true end
         end
         local char = Util.getLocalCharacter()
         local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -4004,10 +3916,10 @@ function Hooks.install()
         end
         local tool = char and char:FindFirstChildOfClass("Tool")
         local handle = tool and tool:FindFirstChild("Handle")
-        local nearHandle = handle and handle:IsA("BasePart") and (origin - handle.Position).Magnitude <= 10 or false
-        local nearSeat = seatPart and (origin - seatPart.Position).Magnitude <= 26 or false
+        local nearHandle = handle and handle:IsA("BasePart") and (origin - handle.Position).Magnitude <= 8 or false
+        local nearSeat = seatPart and (origin - seatPart.Position).Magnitude <= 20 or false
         local camDist = (origin - camPos).Magnitude
-        local nearCam = camDist <= 12
+        local nearCam = camDist <= 10
         -- Never redirect raycasts that do not originate at a real weapon or
         -- camera position. Otherwise NPC/camera/world probes aimed near the
         -- target while LMB is held were hijacked and made the view drift.
@@ -4016,12 +3928,13 @@ function Hooks.install()
         -- the target is accepted from any plausible weapon origin.
         if atTarget then return true end
         local lookDot = dirUnit:Dot(camLook)
-        -- No-spread redirects only rays that already travel along the camera
-        -- aim; anything pointing sideways/backwards is a game probe.
-        local minDot = silentOn and 0.55 or 0.7
+        -- No-spread only affects rays that already travel along the camera aim
+        -- (spread). Anything further off-axis is a game/camera probe; without
+        -- this, redirecting a probe to camera look made the camera swing.
+        local minDot = silentOn and 0.85 or 0.985
         if lookDot < minDot then return false end
         -- Steep downward rays are footstep/ground probes, never weapon shots.
-        if dirUnit.Y < -0.72 then return false end
+        if dirUnit.Y < -0.85 then return false end
         return true
     end
     local function newNamecall(self, ...)
@@ -4029,11 +3942,12 @@ function Hooks.install()
             return oldNamecall(self, ...)
         end
         local method = getnamecallmethod()
-        -- Never hook Camera:ViewportPointToRay / ScreenPointToRay: camera and
-        -- vehicle controllers call them continuously, and feeding them rays
-        -- aimed elsewhere made the camera whip around. Weapon scripts build
-        -- shots from mouse.Hit / mouse.UnitRay or workspace raycasts, all of
-        -- which are handled here.
+        -- Camera:ViewportPointToRay / ScreenPointToRay are never hooked, and
+        -- Mouse.Hit/Target/UnitRay are left completely untouched: game camera
+        -- and viewmodel controllers read them every frame, so overriding them
+        -- made the camera fly away during shooting. ROB RUN computes bullets
+        -- from the cursor camera ray + workspace raycast, which is redirected
+        -- below only when it is clearly a long-range weapon shot.
         if self ~= workspace then
             return oldNamecall(self, ...)
         end
@@ -4053,20 +3967,20 @@ function Hooks.install()
                 if typeof(first) ~= "Vector3" then return nil end
                 if method == "Raycast" then
                     local direction, params = args[2], args[3]
-                    if typeof(direction) ~= "Vector3" or not hookShotOrigin(first, direction) then return nil end
+                    if typeof(direction) ~= "Vector3" or not hookShotOrigin(first, direction, silent) then return nil end
                     if silent then
                         return table.pack(first, State.SilentPos - first, hookRedirectParams(params))
                     end
                     return table.pack(first, camCF.LookVector * direction.Magnitude, params)
                 end
                 local radius, direction, params = args[2], args[3], args[4]
-                if typeof(radius) ~= "number" or typeof(direction) ~= "Vector3" or not hookShotOrigin(first, direction) then return nil end
+                if typeof(radius) ~= "number" or typeof(direction) ~= "Vector3" or not hookShotOrigin(first, direction, silent) then return nil end
                 if silent then
                     return table.pack(first, radius, State.SilentPos - first, hookRedirectParams(params))
                 end
                 return table.pack(first, radius, camCF.LookVector * direction.Magnitude, params)
             elseif method == "FindPartOnRay" or method == "FindPartOnRayWithIgnoreList" or method == "FindPartOnRayWithWhitelist" then
-                if typeof(first) ~= "Ray" or not hookShotOrigin(first.Origin, first.Direction) then return nil end
+                if typeof(first) ~= "Ray" or not hookShotOrigin(first.Origin, first.Direction, silent) then return nil end
                 local newRay
                 if silent then
                     newRay = Ray.new(first.Origin, State.SilentPos - first.Origin)
@@ -4084,7 +3998,7 @@ function Hooks.install()
                 local size, direction, params = args[2], args[3], args[4]
                 if typeof(size) ~= "Vector3" or typeof(direction) ~= "Vector3" then return nil end
                 local origin = first.Position
-                if not hookShotOrigin(origin, direction) then return nil end
+                if not hookShotOrigin(origin, direction, silent) then return nil end
                 if silent then
                     return table.pack(first, size, State.SilentPos - origin, hookRedirectParams(params))
                 end
@@ -4116,29 +4030,12 @@ function Hooks.install()
         end
         return false
     end
-    local indexOk, namecallOk = false, false
+    local namecallOk = false
 
-    -- 1) Mouse __index (Hit / Target / TargetSurface / UnitRay / Origin).
+    -- __namecall only (workspace:Raycast / legacy ray methods). Mouse
+    -- properties are intentionally NOT hooked: changing Mouse.Hit/Target/
+    -- UnitRay while firing made custom camera/viewmodel code fly away.
     local mouseMt = mouse and rawMeta(mouse) or nil
-    if mouseMt then
-        local okOld, old = pcall(rawget, mouseMt, "__index")
-        if okOld and type(old) == "function" and old ~= newIndex then
-            oldIndex = old
-            if rawAssign(mouseMt, "__index", newIndex, old) then indexOk = true end
-        end
-    end
-    if not indexOk and mouse and type(hookmetamethod) == "function" then
-        local okH, orig = pcall(hookmetamethod, mouse, "__index", newIndex)
-        if okH and type(orig) == "function" and orig ~= newIndex then
-            oldIndex = orig
-            indexOk = true
-            Hooks.HookMMIndex = true
-        end
-    end
-
-    -- 2) __namecall (workspace:Raycast / legacy ray methods). Prefer the mouse
-    -- metatable like the original hook (shared Instance metatable), then fall
-    -- back to workspace's metatable and hookmetamethod.
     if type(getnamecallmethod) == "function" then
         local function tryNamecallOn(mt)
             if not mt then return false end
@@ -4164,15 +4061,15 @@ function Hooks.install()
         end
     end
 
-    if not indexOk and not namecallOk then
+    if not namecallOk then
         Hooks.Patched = nil
         return false
     end
-    Hooks.Installed, Hooks.IndexHooked, Hooks.NamecallHooked = true, indexOk, namecallOk
+    Hooks.Installed, Hooks.IndexHooked, Hooks.NamecallHooked = true, false, true
     Hooks.Patched = patched
-    Hooks.OldIndex = indexOk and oldIndex or nil
-    Hooks.OldNamecall = namecallOk and oldNamecall or nil
-    Hooks.Mode = (Hooks.HookMMIndex or Hooks.HookMMNamecall) and "hookmetamethod" or "rawmetatable"
+    Hooks.OldIndex = nil
+    Hooks.OldNamecall = oldNamecall
+    Hooks.Mode = Hooks.HookMMNamecall and "hookmetamethod" or "rawmetatable"
     return true
 end
 
@@ -4511,7 +4408,7 @@ function Combat.click(keepFlash)
     local hasTarget = State.SilentPart and State.SilentPos and State.SilentPartValid and State.SilentPart.Parent ~= nil
     local redirectShot = hasTarget and (Config.Aim.Silent or keepFlash)
     if redirectShot then
-        State.RedirectUntil = math.max(State.RedirectUntil or 0, now + 0.3)
+        State.RedirectUntil = math.max(State.RedirectUntil or 0, now + 0.15)
     end
     -- The camera is never moved for the shot; the input/raycast hooks redirect
     -- mouse.Hit and workspace raycasts during the window opened above.
@@ -4540,7 +4437,7 @@ function Combat.click(keepFlash)
             fired = pcall(function() tool:Activate() end)
         end
     end
-    if keepFlash then State.RedirectUntil = math.max(State.RedirectUntil or 0, os.clock() + 0.3) end
+    if keepFlash then State.RedirectUntil = math.max(State.RedirectUntil or 0, os.clock() + 0.24) end
     if fired and Config.ESP.BulletTrace then
         pcall(Combat.scheduleBulletTraceFallback, now)
     end
@@ -4614,30 +4511,30 @@ function Combat.stepNoRecoil()
     -- recoil, etc.); leave the camera fully to the game while silent is locked.
     if Config.Aim.Silent then State.NoRecoilLastCF = nil; return end
     if not hasActiveWeapon() then State.NoRecoilLastCF = nil; return end
+    if not Combat.firingNow() then return end
     local dx, dy = 0, 0
     pcall(function()
         local d = UserInputService:GetMouseDelta()
         if typeof(d) == "Vector2" then dx, dy = d.X, d.Y end
     end)
-    if not Combat.firingNow() then return end
-    local mouseMoved = math.abs(dx) >= 0.05 or math.abs(dy) >= 0.05
-    if mouseMoved then
+    if math.abs(dx) >= 0.05 or math.abs(dy) >= 0.05 then
         -- Never reconstruct the view from estimated mouse sensitivity while
-        -- firing: any tiny estimate error accumulated every frame and made
-        -- the camera drift away by itself. Leave mouse movement to the game.
+        -- mouse look is active: that caused accumulating camera drift.
         State.NoRecoilLastCF = cur
         return
     end
     local curPitch, curYaw = cur:ToOrientation()
     local prevPitch, prevYaw = prev:ToOrientation()
-    local dp = math.abs(angleDelta(curPitch, prevPitch))
-    local dyaw = math.abs(angleDelta(curYaw, prevYaw))
-    -- Huge jumps mean respawn/teleport/vehicle camera switch, not recoil.
-    if dp > math.rad(35) or dyaw > math.rad(35) then
+    local yawDelta = angleDelta(curYaw, prevYaw)
+    local pitchDelta = angleDelta(curPitch, prevPitch)
+    -- Only cancel a small upward recoil kick with an unchanged yaw. Anything
+    -- else (mouse look, vehicle turn, teleport, camera shake) belongs to the
+    -- game; touching it fought the camera controller.
+    if math.abs(yawDelta) > math.rad(0.75) or pitchDelta < math.rad(0.02) or pitchDelta > math.rad(12) then
         State.NoRecoilLastCF = cur
         return
     end
-    local fixed = CFrame.new(cur.Position) * CFrame.fromOrientation(prevPitch, prevYaw, 0)
+    local fixed = CFrame.new(cur.Position) * CFrame.fromOrientation(prevPitch, curYaw, 0)
     cam.CFrame = fixed
     State.NoRecoilLastCF = fixed
 end
@@ -10706,7 +10603,7 @@ local function onGlobalInputBegan(input, processed)
             State.MouseDown = true
             State.LastFireStamp = now
             if Config.Aim.Silent and State.SilentPartValid then
-                State.RedirectUntil = math.max(State.RedirectUntil or 0, now + 0.3)
+                State.RedirectUntil = math.max(State.RedirectUntil or 0, now + 0.15)
             end
             if Config.ESP.BulletTrace then pcall(Combat.scheduleBulletTraceFallback, now) end
         end

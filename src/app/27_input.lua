@@ -97,7 +97,7 @@ local function onGlobalInputBegan(input, processed)
             State.MouseDown = true
             State.LastFireStamp = now
             if Config.Aim.Silent and State.SilentPartValid then
-                State.RedirectUntil = math.max(State.RedirectUntil or 0, now + 0.3)
+                State.RedirectUntil = math.max(State.RedirectUntil or 0, now + 0.15)
             end
             if Config.ESP.BulletTrace then pcall(Combat.scheduleBulletTraceFallback, now) end
         end
