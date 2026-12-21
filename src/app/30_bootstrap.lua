@@ -24,6 +24,7 @@ local function initScript()
     pcall(Hooks.sync)
     pcall(State.CustomSky.apply)
     pcall(State.CustomFog.apply)
+    pcall(State.FullBright.apply)
     pcall(Entities.startSafeZones)
     bindAllRuntime()
     -- Old behaviour: the menu opens automatically on injection.

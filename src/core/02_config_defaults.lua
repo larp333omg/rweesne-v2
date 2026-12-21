@@ -24,6 +24,9 @@ local function defaultConfig()
             Color = Color3.fromRGB(178, 205, 235),
             Density = 0.28,
         },
+        FullBright = {
+            Enabled = false,
+        },
         ESP = {
             Enabled = false,
             MaxDistance = 1000,

@@ -19,6 +19,7 @@ local CONFIG_SCHEMA = {
     { path = "Sky.Enabled" }, { path = "Sky.Selected", values = CUSTOM_SKY_VALUES, hidden = true },
     { path = "Fog.Enabled" }, { path = "Fog.Preset", values = {"192296030", "14672879682"} },
     { path = "Fog.Color", color = true }, { path = "Fog.Density", min = 0.05, max = 0.8, step = 0.01 },
+    { path = "FullBright.Enabled" },
 
     { path = "ESP.Enabled" }, { path = "ESP.MaxDistance", min = 100, max = 3000, step = 50 },
     { path = "ESP.Police" }, { path = "ESP.Criminals" }, { path = "ESP.Peaceful" },

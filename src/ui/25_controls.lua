@@ -718,6 +718,7 @@ local PAGE_DEFS = {
             { key = "sec.colors", paths = { "ESP.Color", "ESP.PoliceColor", "ESP.CriminalColor" } },
             { key = "sec.skin", paths = { "ESP.TungSkin" } },
             { key = "sec.sky", paths = { "Sky.Enabled" } },
+            { key = "sec.lighting", paths = { "FullBright.Enabled" } },
             { key = "sec.fog", paths = { "Fog.Enabled", "Fog.Preset", "Fog.Color", "Fog.Density" } },
             { key = "sec.chams", paths = { "ESP.WireframeChams", "ESP.WeaponChamsRGB", "ESP.WeaponChamsRGBSpeed", "ESP.WeaponChamsColor" } },
         },

@@ -830,6 +830,7 @@ local FIELD_LABELS = {
     ["Sky.Enabled"] = "label.customsky", ["Sky.Selected"] = "label.customskychoice",
     ["Fog.Enabled"] = "label.fogenabled", ["Fog.Preset"] = "label.fogpreset",
     ["Fog.Color"] = "label.fogcolor", ["Fog.Density"] = "label.fogdensity",
+    ["FullBright.Enabled"] = "label.fullbright",
     ["ESP.Enabled"] = "label.esp", ["ESP.MaxDistance"] = "label.maxesp", ["ESP.Police"] = "label.policeesp",
     ["ESP.Criminals"] = "label.criminals", ["ESP.Peaceful"] = "label.peaceful", ["ESP.Box"] = "label.box",
     ["ESP.Fill"] = "label.fill", ["ESP.Health"] = "label.health", ["ESP.Names"] = "label.names",

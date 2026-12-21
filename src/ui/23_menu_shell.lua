@@ -37,6 +37,7 @@ function UIRefs.refreshChrome()
     if Config.ESP.Enabled then count += 1 end
     if Config.ESP.TungSkin then count += 1 end
     if Config.ESP.WireframeChams then count += 1 end
+    if Config.FullBright and Config.FullBright.Enabled then count += 1 end
     if Config.Aim.Enabled then count += 1 end
     if Config.Aim.Silent then count += 1 end
     if Config.Rage.AutoFire then count += 1 end
@@ -62,6 +63,7 @@ function UIRefs.refreshChrome()
         if Config.ESP.Enabled then add("ind.ESP") end
         if Config.ESP.TungSkin then add("ind.SKIN") end
         if Config.ESP.WireframeChams then add("ind.CHAMS") end
+        if Config.FullBright and Config.FullBright.Enabled then add("ind.FULLBRIGHT") end
         if Config.Aim.Enabled then add("ind.AIMLOCK") end
         if Config.Aim.Silent then add("ind.SILENT") end
         if Config.Rage.AutoFire then add("ind.AUTO FIRE") end

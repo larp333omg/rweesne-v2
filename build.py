@@ -45,6 +45,7 @@ MODULES = [
     "ui/19_framework.lua",
     "world/20_custom_sky.lua",
     "world/21_custom_fog.lua",
+    "world/22_fullbright.lua",
     "ui/22_sounds_notifications.lua",
     "ui/23_menu_shell.lua",
     "ui/24_menu_build.lua",

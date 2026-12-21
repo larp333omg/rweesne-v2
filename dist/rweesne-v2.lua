@@ -28,6 +28,7 @@
 --   ui/19_framework.lua
 --   world/20_custom_sky.lua
 --   world/21_custom_fog.lua
+--   world/22_fullbright.lua
 --   ui/22_sounds_notifications.lua
 --   ui/23_menu_shell.lua
 --   ui/24_menu_build.lua
@@ -132,6 +133,9 @@ local function defaultConfig()
             Preset = "192296030",
             Color = Color3.fromRGB(178, 205, 235),
             Density = 0.28,
+        },
+        FullBright = {
+            Enabled = false,
         },
         ESP = {
             Enabled = false,
@@ -281,7 +285,8 @@ local STRINGS = {
         ["sec.combat"] = "COMBAT MODIFIERS", ["sec.firing"] = "FIRING", ["sec.utility"] = "AUTOMATION", ["sec.move"] = "MOVEMENT & VEHICLE",
         ["sec.camera"] = "CAMERA", ["sec.hit"] = "HIT FEEDBACK",
         ["sec.interface"] = "INTERFACE", ["sec.alerts"] = "ALERTS", ["sec.configs"] = "CONFIGS", ["sec.session"] = "SESSION",
-        ["sec.fog"] = "CUSTOM FOG",
+        ["sec.fog"] = "CUSTOM FOG", ["sec.lighting"] = "LIGHTING",
+        ["label.fullbright"] = "Fullbright",
         ["label.customsky"] = "Custom Sky", ["label.customskychoice"] = "Sky preset", ["label.customskyhint"] = "RMB to choose",
         ["label.esp"] = "ESP", ["label.maxesp"] = "Max ESP distance", ["label.policeesp"] = "Police ESP",
         ["label.criminals"] = "Criminal ESP", ["label.peaceful"] = "Peaceful ESP", ["label.box"] = "Box", ["label.fill"] = "Box fill",
@@ -326,7 +331,7 @@ local STRINGS = {
         ["ind.ESP"] = "ESP", ["ind.AIMLOCK"] = "AIMLOCK", ["ind.SILENT"] = "SILENT", ["ind.AUTO FIRE"] = "AUTO FIRE",
         ["ind.TRIGGER"] = "TRIGGER", ["ind.ARREST"] = "ARREST", ["ind.LOOT"] = "LOOT", ["ind.CAR FLY"] = "CAR FLY",
         ["ind.SPEED"] = "SPEED", ["ind.SPIN"] = "SPIN", ["ind.ANTI AIM"] = "ANTI-AIM", ["ind.SKIN"] = "SKIN", ["ind.CHAMS"] = "CHAMS", ["ind.NO SPREAD"] = "NO SPREAD", ["ind.NO RECOIL"] = "NO RECOIL",
-        ["ind.FREECAM"] = "FREECAM", ["ind.4:3"] = "4:3", ["ind.HIT SOUND"] = "HIT SOUND", ["ind.HIT FX"] = "HIT FX",
+        ["ind.FREECAM"] = "FREECAM", ["ind.4:3"] = "4:3", ["ind.HIT SOUND"] = "HIT SOUND", ["ind.HIT FX"] = "HIT FX", ["ind.FULLBRIGHT"] = "FULLBRIGHT",
         ["opt.Head"] = "Head", ["opt.Body"] = "Body", ["opt.Legs"] = "Legs", ["opt.Closest"] = "Closest",
         ["opt.Crosshair"] = "Crosshair", ["opt.Distance"] = "Distance", ["opt.Low HP"] = "Low HP",
         ["opt.Classic"] = "Classic", ["opt.Dot"] = "Dot", ["opt.Ring"] = "Ring", ["opt.Hybrid"] = "Hybrid", ["opt.Sniper"] = "Sniper", ["opt.X"] = "X",
@@ -344,7 +349,8 @@ local STRINGS = {
         ["sec.combat"] = "БОЕВЫЕ МОДИФИКАТОРЫ", ["sec.firing"] = "СТРЕЛЬБА", ["sec.utility"] = "АВТОМАТИЗАЦИЯ", ["sec.move"] = "ДВИЖЕНИЕ И ТРАНСПОРТ",
         ["sec.camera"] = "КАМЕРА", ["sec.hit"] = "ПОПАДАНИЯ",
         ["sec.interface"] = "ИНТЕРФЕЙС", ["sec.alerts"] = "ОПОВЕЩЕНИЯ", ["sec.configs"] = "КОНФИГИ", ["sec.session"] = "СЕССИЯ",
-        ["sec.fog"] = "КАСТОМНЫЙ ТУМАН",
+        ["sec.fog"] = "КАСТОМНЫЙ ТУМАН", ["sec.lighting"] = "ОСВЕЩЕНИЕ",
+        ["label.fullbright"] = "Fullbright (яркое освещение)",
         ["label.customsky"] = "Кастомное небо", ["label.customskychoice"] = "Вариант неба", ["label.customskyhint"] = "ПКМ — выбор",
         ["label.esp"] = "ESP", ["label.maxesp"] = "Макс. дистанция ESP", ["label.policeesp"] = "ESP полиции",
         ["label.criminals"] = "ESP преступников", ["label.peaceful"] = "ESP мирных", ["label.box"] = "Бокс", ["label.fill"] = "Заливка бокса",
@@ -389,7 +395,7 @@ local STRINGS = {
         ["ind.ESP"] = "ESP", ["ind.AIMLOCK"] = "AIMLOCK", ["ind.SILENT"] = "SILENT", ["ind.AUTO FIRE"] = "AUTO FIRE",
         ["ind.TRIGGER"] = "TRIGGER", ["ind.ARREST"] = "ARREST", ["ind.LOOT"] = "LOOT", ["ind.CAR FLY"] = "CAR FLY",
         ["ind.SPEED"] = "SPEED", ["ind.SPIN"] = "SPIN", ["ind.ANTI AIM"] = "ANTI-AIM", ["ind.SKIN"] = "SKIN", ["ind.CHAMS"] = "CHAMS", ["ind.NO SPREAD"] = "NO SPREAD", ["ind.NO RECOIL"] = "NO RECOIL",
-        ["ind.FREECAM"] = "FREECAM", ["ind.4:3"] = "4:3", ["ind.HIT SOUND"] = "HIT SOUND", ["ind.HIT FX"] = "HIT FX",
+        ["ind.FREECAM"] = "FREECAM", ["ind.4:3"] = "4:3", ["ind.HIT SOUND"] = "HIT SOUND", ["ind.HIT FX"] = "HIT FX", ["ind.FULLBRIGHT"] = "FULLBRIGHT",
         ["opt.Head"] = "Голова", ["opt.Body"] = "Туловище", ["opt.Legs"] = "Ноги", ["opt.Closest"] = "Ближайшая",
         ["opt.Crosshair"] = "Прицел", ["opt.Distance"] = "Дистанция", ["opt.Low HP"] = "Мало HP",
         ["opt.Classic"] = "Классика", ["opt.Dot"] = "Точка", ["opt.Ring"] = "Кольцо", ["opt.Hybrid"] = "Гибрид", ["opt.Sniper"] = "Снайпер", ["opt.X"] = "X",
@@ -754,6 +760,7 @@ local CONFIG_SCHEMA = {
     { path = "Sky.Enabled" }, { path = "Sky.Selected", values = CUSTOM_SKY_VALUES, hidden = true },
     { path = "Fog.Enabled" }, { path = "Fog.Preset", values = {"192296030", "14672879682"} },
     { path = "Fog.Color", color = true }, { path = "Fog.Density", min = 0.05, max = 0.8, step = 0.01 },
+    { path = "FullBright.Enabled" },
 
     { path = "ESP.Enabled" }, { path = "ESP.MaxDistance", min = 100, max = 3000, step = 50 },
     { path = "ESP.Police" }, { path = "ESP.Criminals" }, { path = "ESP.Peaceful" },
@@ -8204,6 +8211,74 @@ end)
 end)();
 
 -- ============================================================================
+-- MODULE: world/22_fullbright.lua
+-- Fullbright: локальное обратимое осветление Lighting.
+-- ============================================================================
+(function()
+-- ============================================================================
+-- FULLBRIGHT (reversible lighting override, local to this client)
+-- ============================================================================
+local FULLBRIGHT_PROPERTIES = {
+    "Brightness",
+    "Ambient",
+    "OutdoorAmbient",
+    "GlobalShadows",
+}
+
+State.FullBright = {
+    Active = false,
+    Original = nil,
+}
+
+local function fullBrightSnapshot()
+    local manager = State.FullBright
+    if manager.Original then return end
+    local saved = {}
+    for _, property in ipairs(FULLBRIGHT_PROPERTIES) do
+        pcall(function() saved[property] = Lighting[property] end)
+    end
+    manager.Original = saved
+end
+
+function State.FullBright.clear()
+    local manager = State.FullBright
+    if not manager then return end
+    manager.Active = false
+    local saved = manager.Original
+    manager.Original = nil
+    if saved then
+        for property, value in pairs(saved) do
+            pcall(function() Lighting[property] = value end)
+        end
+    end
+end
+
+function State.FullBright.apply()
+    local manager = State.FullBright
+    local enabled = State.Alive and Config and Config.FullBright and Config.FullBright.Enabled == true
+    if not enabled then
+        State.FullBright.clear()
+        return
+    end
+
+    fullBrightSnapshot()
+    manager.Active = true
+    pcall(function()
+        Lighting.Brightness = 2
+        Lighting.Ambient = Color3.fromRGB(255, 255, 255)
+        Lighting.OutdoorAmbient = Color3.fromRGB(255, 255, 255)
+        Lighting.GlobalShadows = false
+    end)
+end
+
+UIRefs.addListener("FullBright.Enabled", function()
+    State.FullBright.apply()
+end)
+
+
+end)();
+
+-- ============================================================================
 -- MODULE: ui/22_sounds_notifications.lua
 -- Звуки, Toast-уведомления и всплывающие карточки.
 -- ============================================================================
@@ -8342,6 +8417,7 @@ function UIRefs.refreshChrome()
     if Config.ESP.Enabled then count += 1 end
     if Config.ESP.TungSkin then count += 1 end
     if Config.ESP.WireframeChams then count += 1 end
+    if Config.FullBright and Config.FullBright.Enabled then count += 1 end
     if Config.Aim.Enabled then count += 1 end
     if Config.Aim.Silent then count += 1 end
     if Config.Rage.AutoFire then count += 1 end
@@ -8367,6 +8443,7 @@ function UIRefs.refreshChrome()
         if Config.ESP.Enabled then add("ind.ESP") end
         if Config.ESP.TungSkin then add("ind.SKIN") end
         if Config.ESP.WireframeChams then add("ind.CHAMS") end
+        if Config.FullBright and Config.FullBright.Enabled then add("ind.FULLBRIGHT") end
         if Config.Aim.Enabled then add("ind.AIMLOCK") end
         if Config.Aim.Silent then add("ind.SILENT") end
         if Config.Rage.AutoFire then add("ind.AUTO FIRE") end
@@ -9357,6 +9434,7 @@ local FIELD_LABELS = {
     ["Sky.Enabled"] = "label.customsky", ["Sky.Selected"] = "label.customskychoice",
     ["Fog.Enabled"] = "label.fogenabled", ["Fog.Preset"] = "label.fogpreset",
     ["Fog.Color"] = "label.fogcolor", ["Fog.Density"] = "label.fogdensity",
+    ["FullBright.Enabled"] = "label.fullbright",
     ["ESP.Enabled"] = "label.esp", ["ESP.MaxDistance"] = "label.maxesp", ["ESP.Police"] = "label.policeesp",
     ["ESP.Criminals"] = "label.criminals", ["ESP.Peaceful"] = "label.peaceful", ["ESP.Box"] = "label.box",
     ["ESP.Fill"] = "label.fill", ["ESP.Health"] = "label.health", ["ESP.Names"] = "label.names",
@@ -10113,6 +10191,7 @@ local PAGE_DEFS = {
             { key = "sec.colors", paths = { "ESP.Color", "ESP.PoliceColor", "ESP.CriminalColor" } },
             { key = "sec.skin", paths = { "ESP.TungSkin" } },
             { key = "sec.sky", paths = { "Sky.Enabled" } },
+            { key = "sec.lighting", paths = { "FullBright.Enabled" } },
             { key = "sec.fog", paths = { "Fog.Enabled", "Fog.Preset", "Fog.Color", "Fog.Density" } },
             { key = "sec.chams", paths = { "ESP.WireframeChams", "ESP.WeaponChamsRGB", "ESP.WeaponChamsRGBSpeed", "ESP.WeaponChamsColor" } },
         },
@@ -10749,6 +10828,7 @@ function State.Unload()
     if State.Skin then pcall(State.Skin.clear) end
     if State.CustomSky then pcall(State.CustomSky.clear) end
     if State.CustomFog then pcall(State.CustomFog.clear) end
+    if State.FullBright then pcall(State.FullBright.clear) end
     if State.WeaponChams then pcall(State.WeaponChams.clear) end
     if Combat.clearBulletTraceTracker then pcall(Combat.clearBulletTraceTracker) end
     if State.HitFeedback then pcall(State.HitFeedback.clear) end
@@ -10954,6 +11034,7 @@ local function initScript()
     pcall(Hooks.sync)
     pcall(State.CustomSky.apply)
     pcall(State.CustomFog.apply)
+    pcall(State.FullBright.apply)
     pcall(Entities.startSafeZones)
     bindAllRuntime()
     -- Old behaviour: the menu opens automatically on injection.

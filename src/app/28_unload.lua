@@ -30,6 +30,7 @@ function State.Unload()
     if State.Skin then pcall(State.Skin.clear) end
     if State.CustomSky then pcall(State.CustomSky.clear) end
     if State.CustomFog then pcall(State.CustomFog.clear) end
+    if State.FullBright then pcall(State.FullBright.clear) end
     if State.WeaponChams then pcall(State.WeaponChams.clear) end
     if Combat.clearBulletTraceTracker then pcall(Combat.clearBulletTraceTracker) end
     if State.HitFeedback then pcall(State.HitFeedback.clear) end
