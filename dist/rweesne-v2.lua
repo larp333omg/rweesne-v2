@@ -3738,6 +3738,19 @@ State.MouseDown = false
 local Combat = {}
 State.Combat = Combat
 
+local function hasActiveWeapon()
+    if not State.Alive then return false end
+    local char = Util.getLocalCharacter()
+    if not char then return false end
+    if char:FindFirstChildOfClass("Tool") then return true end
+    -- ROB RUN may render the equipped first-person weapon as a camera child
+    -- without a classic Tool; treat that viewmodel as an equipped weapon too.
+    local cam = workspace.CurrentCamera
+    if cam and cam:FindFirstChild("RRWeaponVisuals") then return true end
+    local named = workspace:FindFirstChild("Camera")
+    return named ~= nil and named:FindFirstChild("RRWeaponVisuals") ~= nil
+end
+
 local function silentCanRedirect()
     if not State.Alive or State.MenuOpen or not State.SilentPartValid or State.TypingCached then return false end
     local now = os.clock()
@@ -3747,6 +3760,7 @@ end
 
 function Combat.firingNow()
     if not State.Alive then return false end
+    if not hasActiveWeapon() then return false end
     local now = os.clock()
     if State.MouseDown and not State.MenuOpen then return true end
     return (now - (State.LastFireStamp or 0)) <= 0.45
@@ -3796,6 +3810,7 @@ function Hooks.install()
     local oldIndex, oldNamecall
     local function hookFiringNow()
         if not State.Alive or State.MenuOpen or State.TypingCached then return false end
+        if not hasActiveWeapon() then return false end
         if State.MouseDown then return true end
         local now = os.clock()
         if now <= (State.RedirectUntil or 0) then return true end
@@ -3808,6 +3823,7 @@ function Hooks.install()
     end
     local function hookSilentReady()
         if not State.Alive or State.MenuOpen or not State.SilentPartValid or State.TypingCached then return false end
+        if not hasActiveWeapon() then return false end
         local part, pos = State.SilentPart, State.SilentPos
         if not part or not pos or not part.Parent then return false end
         if Config.Aim.Silent == true then
@@ -3823,6 +3839,7 @@ function Hooks.install()
     end
     local function hookNoSpreadReady()
         if not State.Alive or State.MenuOpen or State.TypingCached or not Config.Rage.NoSpread then return false end
+        if not hasActiveWeapon() then return false end
         if State.MouseDown then return true end
         return (os.clock() - (State.LastFireStamp or 0)) <= 0.45
     end
@@ -3856,16 +3873,20 @@ function Hooks.install()
         end
         if (not silent) and hookNoSpreadReady() then
             local hitPos, hitPart, hitNormal, rayOrigin, rayLook = isolatedCameraRay()
+            local camCF = liveCamCF()
+            local look = camCF and camCF.LookVector or rayLook or Vector3.new(0, 0, -1)
             if key == "Hit" then
-                return CFrame.new(hitPos or Vector3.zero)
+                if not hitPos then return nil end
+                -- Keep the camera LookVector in Hit: guns that derive their
+                -- shot direction from mouse.Hit.LookVector must still fire
+                -- straight along the view instead of world -Z.
+                return CFrame.lookAt(hitPos, hitPos + look)
             elseif key == "Target" then
                 return hitPart
             elseif key == "TargetSurface" then
                 return hitNormal or Vector3.new(0, 1, 0)
             elseif key == "UnitRay" then
-                local camCF = liveCamCF()
                 local origin = camCF and camCF.Position or rayOrigin or Vector3.zero
-                local look = camCF and camCF.LookVector or rayLook or Vector3.new(0, 0, -1)
                 return Ray.new(origin, look)
             end
         end
@@ -3979,7 +4000,10 @@ function Hooks.install()
         local nearHandle = handle and handle:IsA("BasePart") and (origin - handle.Position).Magnitude <= 10 or false
         local nearSeat = seatPart and (origin - seatPart.Position).Magnitude <= 26 or false
         local camDist = (origin - camPos).Magnitude
-        local nearCam = camDist <= 16
+        local nearCam = camDist <= 12
+        -- Never redirect raycasts that do not originate at a real weapon or
+        -- camera position. Otherwise NPC/camera/world probes aimed near the
+        -- target while LMB is held were hijacked and made the view drift.
         if not (nearCam or nearHandle or nearSeat) then return false end
         -- A silent-aim shot ray whose original trajectory already points toward
         -- the target is accepted from any plausible weapon origin.
@@ -3987,7 +4011,7 @@ function Hooks.install()
         local lookDot = dirUnit:Dot(camLook)
         -- No-spread redirects only rays that already travel along the camera
         -- aim; anything pointing sideways/backwards is a game probe.
-        local minDot = silentOn and 0.35 or 0.55
+        local minDot = silentOn and 0.55 or 0.7
         if lookDot < minDot then return false end
         -- Steep downward rays are footstep/ground probes, never weapon shots.
         if dirUnit.Y < -0.72 then return false end
@@ -4571,6 +4595,7 @@ end
 function Combat.stepNoRecoil()
     if not State.Alive or not Config.Rage.NoRecoil then State.NoRecoilLastCF = nil; return end
     if State.Freecam and State.Freecam.Active then State.NoRecoilLastCF = nil; return end
+    if State.MenuOpen or State.TypingCached then State.NoRecoilLastCF = nil; return end
     local cam = workspace.CurrentCamera
     if not cam then State.NoRecoilLastCF = nil; return end
     local cur = cam.CFrame
@@ -4579,53 +4604,33 @@ function Combat.stepNoRecoil()
     if not prev then return end
     if Config.Aim.Enabled and not Config.Aim.Silent and State.Target then return end
     -- Silent aim must never fight the camera controller (vehicles, third-person
-    -- recoil, etc.); leave the camera fully to the game while silent is locking.
-    if Config.Aim.Silent and State.SilentPartValid then State.NoRecoilLastCF = nil; return end
+    -- recoil, etc.); leave the camera fully to the game while silent is locked.
+    if Config.Aim.Silent then State.NoRecoilLastCF = nil; return end
+    if not hasActiveWeapon() then State.NoRecoilLastCF = nil; return end
     local dx, dy = 0, 0
     pcall(function()
         local d = UserInputService:GetMouseDelta()
         if typeof(d) == "Vector2" then dx, dy = d.X, d.Y end
     end)
-    local curPitch, curYaw = cur:ToOrientation()
-    local prevPitch, prevYaw = prev:ToOrientation()
-    local firing = Combat.firingNow()
-    local active = firing
-    if not active then
-        if not firing then
-            if math.abs(dx) >= 0.5 then
-                local ratio = angleDelta(curYaw, prevYaw) / dx
-                if math.abs(ratio) >= 0.0002 and math.abs(ratio) <= 0.05 then
-                    if not State.NoRecoilYawSens then
-                        State.NoRecoilYawSens = ratio
-                    elseif (ratio > 0) == (State.NoRecoilYawSens > 0) then
-                        State.NoRecoilYawSens = State.NoRecoilYawSens * 0.8 + ratio * 0.2
-                    end
-                end
-            end
-            if math.abs(dy) >= 0.5 then
-                local ratio = angleDelta(curPitch, prevPitch) / dy
-                if math.abs(ratio) >= 0.0002 and math.abs(ratio) <= 0.05 then
-                    if not State.NoRecoilPitchSens then
-                        State.NoRecoilPitchSens = ratio
-                    elseif (ratio > 0) == (State.NoRecoilPitchSens > 0) then
-                        State.NoRecoilPitchSens = State.NoRecoilPitchSens * 0.8 + ratio * 0.2
-                    end
-                end
-            end
-        end
+    if not Combat.firingNow() then return end
+    local mouseMoved = math.abs(dx) >= 0.05 or math.abs(dy) >= 0.05
+    if mouseMoved then
+        -- Never reconstruct the view from estimated mouse sensitivity while
+        -- firing: any tiny estimate error accumulated every frame and made
+        -- the camera drift away by itself. Leave mouse movement to the game.
+        State.NoRecoilLastCF = cur
         return
     end
-    local mouseMoved = math.abs(dx) >= 0.05 or math.abs(dy) >= 0.05
-    local targetPitch, targetYaw = prevPitch, prevYaw
-    if mouseMoved then
-        if State.NoRecoilYawSens and State.NoRecoilPitchSens then
-            targetPitch = prevPitch + dy * State.NoRecoilPitchSens
-            targetYaw = prevYaw + dx * State.NoRecoilYawSens
-        else
-            targetPitch, targetYaw = curPitch, curYaw
-        end
+    local curPitch, curYaw = cur:ToOrientation()
+    local prevPitch, prevYaw = prev:ToOrientation()
+    local dp = math.abs(angleDelta(curPitch, prevPitch))
+    local dyaw = math.abs(angleDelta(curYaw, prevYaw))
+    -- Huge jumps mean respawn/teleport/vehicle camera switch, not recoil.
+    if dp > math.rad(35) or dyaw > math.rad(35) then
+        State.NoRecoilLastCF = cur
+        return
     end
-    local fixed = CFrame.new(cur.Position) * CFrame.fromOrientation(targetPitch, targetYaw, 0)
+    local fixed = CFrame.new(cur.Position) * CFrame.fromOrientation(prevPitch, prevYaw, 0)
     cam.CFrame = fixed
     State.NoRecoilLastCF = fixed
 end
@@ -4633,12 +4638,37 @@ end
 State.SpinAngle = 0
 State.SpinHum = nil
 State.SpinOldAuto = nil
+State.SpinJoint = nil
+State.SpinJointBase = nil
+State.SpinJointChar = nil
 State.AntiAimApplied = false
+local function findRootJoint(char, root)
+    if root then
+        local direct = root:FindFirstChild("RootJoint")
+        if direct and direct:IsA("Motor6D") then return direct end
+    end
+    if not char then return nil end
+    for _, d in ipairs(char:GetDescendants()) do
+        if d:IsA("Motor6D") and d.Name == "RootJoint" then return d end
+    end
+    if root then
+        for _, d in ipairs(char:GetDescendants()) do
+            if d:IsA("Motor6D") and d.Part0 == root and d.Part1 then return d end
+        end
+    end
+    return nil
+end
 local function restoreSpin()
     local hum = State.SpinHum
-    if hum then pcall(function() if hum.Parent then hum.AutoRotate = State.SpinOldAuto ~= false end end) end
-    if State.AntiAimApplied then
-        local char = hum and hum.Parent
+    if State.SpinOldAuto ~= nil and hum then
+        pcall(function() if hum.Parent then hum.AutoRotate = State.SpinOldAuto end end)
+    end
+    local joint, base = State.SpinJoint, State.SpinJointBase
+    if joint and base then
+        pcall(function() if joint.Parent then joint.C0 = base end end)
+    end
+    if State.AntiAimApplied and not joint then
+        local char = State.SpinJointChar or (hum and hum.Parent)
         local root = char and char:FindFirstChild("HumanoidRootPart")
         if root and root:IsA("BasePart") then
             local lv = root.CFrame.LookVector
@@ -4651,6 +4681,7 @@ local function restoreSpin()
     end
     State.AntiAimApplied = false
     State.SpinHum, State.SpinOldAuto = nil, nil
+    State.SpinJoint, State.SpinJointBase, State.SpinJointChar = nil, nil, nil
 end
 function Combat.stepSpin(dt)
     if not State.Alive then restoreSpin(); return end
@@ -4665,32 +4696,49 @@ function Combat.stepSpin(dt)
         restoreSpin()
         return
     end
-    if State.SpinHum ~= hum then
+    if State.SpinHum ~= hum or State.SpinJointChar ~= char then
         restoreSpin()
         State.SpinHum = hum
-        State.SpinOldAuto = hum.AutoRotate ~= false
+        State.SpinJointChar = char
+        local joint = findRootJoint(char, root)
+        if joint then
+            State.SpinJoint = joint
+            State.SpinJointBase = joint.C0
+        end
     end
-    hum.AutoRotate = false
-    local yaw
+    local joint = State.SpinJoint
+    if joint and (not joint.Parent or not State.SpinJointBase) then
+        joint = findRootJoint(char, root)
+        State.SpinJoint = joint
+        State.SpinJointBase = joint and joint.C0 or nil
+    end
+    local yaw = 0
     if wantSpin then
         State.SpinAngle = (State.SpinAngle + math.rad(tonumber(rage.SpinSpeed) or 720) * math.clamp(dt or (1 / 60), 1 / 240, 0.1)) % (math.pi * 2)
         yaw = State.SpinAngle
-    else
-        local md = hum.MoveDirection
-        if md and md.Magnitude > 0.05 then
-            yaw = math.atan2(-md.X, -md.Z)
-        else
-            local lv = root.CFrame.LookVector
-            yaw = math.atan2(-lv.X, -lv.Z)
-        end
     end
-    local cf = CFrame.new(root.Position) * CFrame.Angles(0, yaw, 0)
+    local rotation
     if wantAnti then
-        cf = cf * CFrame.Angles(0, 0, math.pi)
-        State.AntiAimApplied = true
+        local spin = wantSpin and CFrame.Angles(0, yaw, 0) or CFrame.new()
+        rotation = spin * CFrame.Angles(0, 0, math.pi)
+    elseif wantSpin then
+        rotation = CFrame.Angles(0, yaw, 0)
     else
-        State.AntiAimApplied = false
+        rotation = CFrame.new()
     end
+    if joint and State.SpinJointBase then
+        -- Rotate only the visual body through RootJoint. The HumanoidRootPart
+        -- stays upright with normal AutoRotate/collision physics, so anti-aim
+        -- no longer makes the character snag on walls and blocks.
+        State.AntiAimApplied = false
+        pcall(function() joint.C0 = State.SpinJointBase * rotation end)
+        return
+    end
+    -- Fallback for custom rigs without RootJoint.
+    if State.SpinOldAuto == nil then State.SpinOldAuto = hum.AutoRotate end
+    hum.AutoRotate = false
+    local cf = CFrame.new(root.Position) * rotation
+    State.AntiAimApplied = wantAnti
     root.CFrame = cf
     pcall(function() root.AssemblyAngularVelocity = Vector3.zero end)
 end
