@@ -2,6 +2,7 @@
 -- MODULE: features/11_freecam.lua
 -- Свободная камера (WASD, мышь, Space/Ctrl).
 -- ============================================================================
+(function()
 -- ============================================================================
 -- FREECAM  (detached camera: mouse look, WASD, Space up, LeftCtrl down)
 -- ============================================================================
@@ -74,3 +75,5 @@ function State.Freecam.step(dt)
     pcall(function() cam.CFrame = cf end)
 end
 
+
+end)();

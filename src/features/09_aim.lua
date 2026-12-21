@@ -2,6 +2,7 @@
 -- MODULE: features/09_aim.lua
 -- Наведение: выбор цели, aimlock/silent aim, предсказание, FOV-круг, прицел и HUD.
 -- ============================================================================
+local Aim, getPlayerMouse, localVehicleModel = (function()
 -- ============================================================================
 -- TARGETING / AIMLOCK / SILENT AIM / HUD
 -- ============================================================================
@@ -977,3 +978,6 @@ function Aim.update(dt)
     end
 end
 
+
+return Aim, getPlayerMouse, localVehicleModel
+end)();

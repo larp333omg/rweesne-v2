@@ -2,6 +2,7 @@
 -- MODULE: features/16_car_fly.lua
 -- Полёт на транспорте (Car Fly).
 -- ============================================================================
+local CarFly = (function()
 -- ============================================================================
 -- CAR FLY
 -- ============================================================================
@@ -199,3 +200,6 @@ function CarFly.step(dt)
     carFlyApplyVelocity(CarFly.Constraint, curVel, root)
 end
 
+
+return CarFly
+end)();

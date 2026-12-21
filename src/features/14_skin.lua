@@ -2,6 +2,7 @@
 -- MODULE: features/14_skin.lua
 -- Локальный скин персонажа Tung Tung Tung Sahur и процедурная анимация конечностей.
 -- ============================================================================
+(function()
 -- ============================================================================
 -- LOCAL CHARACTER SKIN  (Tung Tung Tung Sahur - integrated asset version)
 -- The main Visuals > Character Skin toggle owns this feature.
@@ -1286,3 +1287,5 @@ end
     end
 end
 
+
+end)();

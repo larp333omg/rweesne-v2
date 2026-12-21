@@ -2,6 +2,7 @@
 -- MODULE: ui/19_framework.lua
 -- Базовый UI-фреймворк: слушатели, темы, локализация, Util.commitConfig.
 -- ============================================================================
+(function()
 -- ============================================================================
 -- UI FRAMEWORK  (dark glass, sidebar, RU/EN, themes, toasts, indicator)
 -- ============================================================================
@@ -149,3 +150,5 @@ function Util.commitConfig(path, value)
     if UIRefs.refreshChrome then pcall(UIRefs.refreshChrome) end
 end
 
+
+end)();

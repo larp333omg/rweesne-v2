@@ -2,6 +2,7 @@
 -- MODULE: features/15_weapon_chams.lua
 -- Wireframe/цветные чамсы оружия и RGB-подсветка.
 -- ============================================================================
+(function()
 -- ============================================================================
 -- WEAPON WIREFRAME CHAMS
 -- Tracks equipped Tools (all characters + viewmodels), loose Tools and
@@ -494,3 +495,5 @@ function State.WeaponChams.update()
     end
 end
 
+
+end)();

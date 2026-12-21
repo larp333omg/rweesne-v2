@@ -2,6 +2,7 @@
 -- MODULE: features/10_combat.lua
 -- Хуки silent aim, боевые циклы (auto fire, rapid fire, trigger, no recoil, spin, aimlock), движение и камера.
 -- ============================================================================
+local Hooks, Combat = (function()
 -- ============================================================================
 -- SILENT AIM HOOKS + COMBAT LOOPS + MOVEMENT / CAMERA
 -- ============================================================================
@@ -1029,3 +1030,6 @@ function Combat.stepSpeed()
     end
 end
 
+
+return Hooks, Combat
+end)();

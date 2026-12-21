@@ -2,6 +2,7 @@
 -- MODULE: ui/23_menu_shell.lua
 -- Каркас меню: геометрия окна, refreshChrome, переключение вкладок.
 -- ============================================================================
+local windowW, windowH, sidebarW, collapsedW, collapsedH, islandW, islandH, islandTop, TABS = (function()
 -- ---------------------------------------------------------------------------
 -- Menu shell (classic 720x360 glass window, sliding glow, island)
 -- ---------------------------------------------------------------------------
@@ -215,3 +216,6 @@ local TABS = {
     { id = "settings", key = "tab.settings" },
 }
 
+
+return windowW, windowH, sidebarW, collapsedW, collapsedH, islandW, islandH, islandTop, TABS
+end)();

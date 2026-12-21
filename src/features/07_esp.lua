@@ -2,6 +2,7 @@
 -- MODULE: features/07_esp.lua
 -- Overlay-слои, классификация ролей, безопасные зоны и Player ESP.
 -- ============================================================================
+local Entities, compact, roleAllowed, roleLocale = (function()
 -- ============================================================================
 -- OVERLAY LAYERS + ENTITY / ROLE CLASSIFICATION + PLAYER ESP
 -- ============================================================================
@@ -657,3 +658,6 @@ function Entities.renderEsp(cam, localPos)
     end
 end
 
+
+return Entities, compact, roleAllowed, roleLocale
+end)();

@@ -2,6 +2,7 @@
 -- MODULE: ui/25_controls.lua
 -- Фабрики элементов управления: тумблеры, слайдеры, выбор, цвет, клавиши, кастомное небо.
 -- ============================================================================
+local PAGE_DEFS = (function()
 local function fieldLabelKey(field)
     return FIELD_LABELS[field.path] or "label.esp"
 end
@@ -753,3 +754,6 @@ UIRefs.PageDefs = PAGE_DEFS
 -- ---------------------------------------------------------------------------
 -- Settings extras (classic flat rows: configs + session unload)
 -- ---------------------------------------------------------------------------
+
+return PAGE_DEFS
+end)();

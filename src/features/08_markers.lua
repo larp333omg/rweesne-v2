@@ -2,6 +2,7 @@
 -- MODULE: features/08_markers.lua
 -- Cash & Resource ESP: поиск банкнот и ресурсов, маркеры, таймер респавна банка.
 -- ============================================================================
+local Markers, MARKER_KINDS, ownedByCharacter = (function()
 -- ============================================================================
 -- CASH & RESOURCE ESP  (cropped banknote sprite, scanning + markers)
 -- ============================================================================
@@ -1263,3 +1264,6 @@ function Markers.update()
     end
 end
 
+
+return Markers, MARKER_KINDS, ownedByCharacter
+end)();

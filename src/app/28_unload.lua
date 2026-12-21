@@ -2,6 +2,7 @@
 -- MODULE: app/28_unload.lua
 -- Полная выгрузка скрипта (State.Unload).
 -- ============================================================================
+(function()
 function State.Unload()
     if not State.Alive then return end
     State.Alive = false
@@ -86,3 +87,5 @@ function State.Unload()
     if State.ToastGui then pcall(function() State.ToastGui:Destroy() end); State.ToastGui = nil end
 end
 
+
+end)();

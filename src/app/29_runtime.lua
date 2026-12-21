@@ -2,6 +2,7 @@
 -- MODULE: app/29_runtime.lua
 -- Привязка RenderStep/Heartbeat циклов и анимация нажатия кнопок.
 -- ============================================================================
+local bindAllRuntime, bindMenuClickFeedback = (function()
 local function bindAllRuntime()
     bindRender("RWEESNE_Freecam", Enum.RenderPriority.Camera.Value + 1, function(dt)
         if State.Alive then pcall(State.Freecam.step, dt) end
@@ -110,3 +111,6 @@ local function bindMenuClickFeedback(root)
     end)
 end
 
+
+return bindAllRuntime, bindMenuClickFeedback
+end)();

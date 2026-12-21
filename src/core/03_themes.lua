@@ -2,6 +2,7 @@
 -- MODULE: core/03_themes.lua
 -- Палитры тем оформления (Violet, Dark, AMOLED, Glass, Midnight).
 -- ============================================================================
+local THEME_ORDER = (function()
 -- ============================================================================
 -- THEMES (classic design: Violet default, old palette + alpha/blur fields)
 -- ============================================================================
@@ -27,3 +28,6 @@ Themes = {
 local THEME_ORDER = {"Violet", "Dark", "AMOLED", "Glass", "Midnight"}
 
 
+
+return THEME_ORDER
+end)();

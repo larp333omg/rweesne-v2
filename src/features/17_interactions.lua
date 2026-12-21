@@ -2,6 +2,7 @@
 -- MODULE: features/17_interactions.lua
 -- Auto Arrest / Auto Loot: реестр промптов, детекторов и взаимодействий.
 -- ============================================================================
+local Interactions = (function()
 -- ============================================================================
 -- AUTO ARREST / AUTO LOOT INTERACTION REGISTRY
 -- ============================================================================
@@ -370,3 +371,6 @@ function Interactions.step()
 end
 State.Interactions = Interactions
 
+
+return Interactions
+end)();

@@ -2,6 +2,7 @@
 -- MODULE: app/30_bootstrap.lua
 -- Инициализация интерфейса и запуск скрипта.
 -- ============================================================================
+(function()
 local function initScript()
     UIRefs.buildMenu()
     UIRefs.buildPages()
@@ -44,3 +45,5 @@ local initOk, initErr = pcall(initScript)
 if not initOk then
     warn("[RWEESNE v2] init failed: " .. tostring(initErr))
 end
+
+end)();

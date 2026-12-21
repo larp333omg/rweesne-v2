@@ -2,6 +2,7 @@
 -- MODULE: core/01_state.lua
 -- Общие таблицы состояния (State, Config, Themes, Locale, UIRefs, Util) и список кастомных небес.
 -- ============================================================================
+local State, Config, Themes, Locale, UIRefs, Util, CUSTOM_SKY_OPTIONS, CUSTOM_SKY_VALUES = (function()
 local State = {
     Alive = true,
     Connections = {},
@@ -33,3 +34,6 @@ for _, option in ipairs(CUSTOM_SKY_OPTIONS) do
     table.insert(CUSTOM_SKY_VALUES, option.Id)
 end
 
+
+return State, Config, Themes, Locale, UIRefs, Util, CUSTOM_SKY_OPTIONS, CUSTOM_SKY_VALUES
+end)();

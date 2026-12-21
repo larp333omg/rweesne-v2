@@ -2,6 +2,7 @@
 -- MODULE: world/21_custom_fog.lua
 -- Клиентский кастомный туман через Atmosphere (обратимо).
 -- ============================================================================
+(function()
 -- ============================================================================
 -- CUSTOM FOG (Atmosphere-based, reversible; local to this client)
 -- ============================================================================
@@ -178,3 +179,5 @@ UIRefs.addListener("Fog.Density", function()
     State.CustomFog.apply()
 end)
 
+
+end)();

@@ -2,6 +2,7 @@
 -- MODULE: core/00_prelude.lua
 -- Сервисы Roblox, LocalPlayer и PlayerGui.
 -- ============================================================================
+local Players, RunService, TweenService, UserInputService, CollectionService, Lighting, LocalPlayer, PlayerGui = (function()
 --[[
     RWEESNE v2.0  —  clean rewrite for ROB RUSH
     Features: Player ESP, Cash ESP (cropped banknote icon + level-3 respawn timer), Resource ESP,
@@ -21,3 +22,6 @@ local Lighting = game:GetService("Lighting")
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
+
+return Players, RunService, TweenService, UserInputService, CollectionService, Lighting, LocalPlayer, PlayerGui
+end)();

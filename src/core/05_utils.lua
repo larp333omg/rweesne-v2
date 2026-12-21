@@ -2,6 +2,7 @@
 -- MODULE: core/05_utils.lua
 -- Вспомогательные функции: UI-хелперы, работа с текстом и числами, ключи, списки.
 -- ============================================================================
+local new, corner, stroke, connect, bindRender, tween, NON_WORD_BYTES = (function()
 -- ============================================================================
 -- HELPERS
 -- ============================================================================
@@ -313,3 +314,6 @@ function Util.soundEnabled()
     return Config.Sounds == true
 end
 
+
+return new, corner, stroke, connect, bindRender, tween, NON_WORD_BYTES
+end)();

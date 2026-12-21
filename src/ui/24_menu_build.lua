@@ -2,6 +2,7 @@
 -- MODULE: ui/24_menu_build.lua
 -- Построение главного окна меню и таблицы подписей полей.
 -- ============================================================================
+local FIELD_LABELS = (function()
 function UIRefs.buildMenu()
     -- Remove stale GUI/effect instances left by an earlier injection before
     -- constructing a new menu. Duplicate ScreenGuis are a common source of
@@ -861,3 +862,6 @@ UIRefs.FIELD_LABELS = FIELD_LABELS
 UIRefs.FieldLabels = FIELD_LABELS
 UIRefs.FieldPage = {}
 
+
+return FIELD_LABELS
+end)();

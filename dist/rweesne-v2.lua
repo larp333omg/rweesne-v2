@@ -42,6 +42,7 @@
 -- MODULE: core/00_prelude.lua
 -- Сервисы Roblox, LocalPlayer и PlayerGui.
 -- ============================================================================
+local Players, RunService, TweenService, UserInputService, CollectionService, Lighting, LocalPlayer, PlayerGui = (function()
 --[[
     RWEESNE v2.0  —  clean rewrite for ROB RUSH
     Features: Player ESP, Cash ESP (cropped banknote icon + level-3 respawn timer), Resource ESP,
@@ -62,10 +63,14 @@ local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
 
+return Players, RunService, TweenService, UserInputService, CollectionService, Lighting, LocalPlayer, PlayerGui
+end)();
+
 -- ============================================================================
 -- MODULE: core/01_state.lua
 -- Общие таблицы состояния (State, Config, Themes, Locale, UIRefs, Util) и список кастомных небес.
 -- ============================================================================
+local State, Config, Themes, Locale, UIRefs, Util, CUSTOM_SKY_OPTIONS, CUSTOM_SKY_VALUES = (function()
 local State = {
     Alive = true,
     Connections = {},
@@ -98,10 +103,14 @@ for _, option in ipairs(CUSTOM_SKY_OPTIONS) do
 end
 
 
+return State, Config, Themes, Locale, UIRefs, Util, CUSTOM_SKY_OPTIONS, CUSTOM_SKY_VALUES
+end)();
+
 -- ============================================================================
 -- MODULE: core/02_config_defaults.lua
 -- Конфигурация по умолчанию (defaultConfig).
 -- ============================================================================
+(function()
 -- ============================================================================
 -- DEFAULT CONFIG
 -- ============================================================================
@@ -218,10 +227,13 @@ end
 Config = defaultConfig()
 
 
+end)();
+
 -- ============================================================================
 -- MODULE: core/03_themes.lua
 -- Палитры тем оформления (Violet, Dark, AMOLED, Glass, Midnight).
 -- ============================================================================
+local THEME_ORDER = (function()
 -- ============================================================================
 -- THEMES (classic design: Violet default, old palette + alpha/blur fields)
 -- ============================================================================
@@ -248,10 +260,14 @@ local THEME_ORDER = {"Violet", "Dark", "AMOLED", "Glass", "Midnight"}
 
 
 
+return THEME_ORDER
+end)();
+
 -- ============================================================================
 -- MODULE: core/04_locale.lua
 -- Локализация интерфейса RU/EN (STRINGS, Locale.t).
 -- ============================================================================
+local STRINGS = (function()
 -- ============================================================================
 -- LOCALIZATION (RU / EN)
 -- ============================================================================
@@ -395,10 +411,14 @@ function Locale.t(key, ...)
 end
 
 
+return STRINGS
+end)();
+
 -- ============================================================================
 -- MODULE: core/05_utils.lua
 -- Вспомогательные функции: UI-хелперы, работа с текстом и числами, ключи, списки.
 -- ============================================================================
+local new, corner, stroke, connect, bindRender, tween, NON_WORD_BYTES = (function()
 -- ============================================================================
 -- HELPERS
 -- ============================================================================
@@ -711,10 +731,14 @@ function Util.soundEnabled()
 end
 
 
+return new, corner, stroke, connect, bindRender, tween, NON_WORD_BYTES
+end)();
+
 -- ============================================================================
 -- MODULE: core/06_storage.lua
 -- Схема конфигурации и сохранение/загрузка/удаление конфигов.
 -- ============================================================================
+local CONFIG_SCHEMA, SCHEMA_BY_PATH = (function()
 -- ============================================================================
 -- CONFIG SCHEMA + PERSISTENCE
 -- ============================================================================
@@ -963,10 +987,14 @@ function Util.configDeleteNamed(name)
 end
 
 
+return CONFIG_SCHEMA, SCHEMA_BY_PATH
+end)();
+
 -- ============================================================================
 -- MODULE: features/07_esp.lua
 -- Overlay-слои, классификация ролей, безопасные зоны и Player ESP.
 -- ============================================================================
+local Entities, compact, roleAllowed, roleLocale = (function()
 -- ============================================================================
 -- OVERLAY LAYERS + ENTITY / ROLE CLASSIFICATION + PLAYER ESP
 -- ============================================================================
@@ -1623,10 +1651,14 @@ function Entities.renderEsp(cam, localPos)
 end
 
 
+return Entities, compact, roleAllowed, roleLocale
+end)();
+
 -- ============================================================================
 -- MODULE: features/08_markers.lua
 -- Cash & Resource ESP: поиск банкнот и ресурсов, маркеры, таймер респавна банка.
 -- ============================================================================
+local Markers, MARKER_KINDS, ownedByCharacter = (function()
 -- ============================================================================
 -- CASH & RESOURCE ESP  (cropped banknote sprite, scanning + markers)
 -- ============================================================================
@@ -2889,10 +2921,14 @@ function Markers.update()
 end
 
 
+return Markers, MARKER_KINDS, ownedByCharacter
+end)();
+
 -- ============================================================================
 -- MODULE: features/09_aim.lua
 -- Наведение: выбор цели, aimlock/silent aim, предсказание, FOV-круг, прицел и HUD.
 -- ============================================================================
+local Aim, getPlayerMouse, localVehicleModel = (function()
 -- ============================================================================
 -- TARGETING / AIMLOCK / SILENT AIM / HUD
 -- ============================================================================
@@ -3869,10 +3905,14 @@ function Aim.update(dt)
 end
 
 
+return Aim, getPlayerMouse, localVehicleModel
+end)();
+
 -- ============================================================================
 -- MODULE: features/10_combat.lua
 -- Хуки silent aim, боевые циклы (auto fire, rapid fire, trigger, no recoil, spin, aimlock), движение и камера.
 -- ============================================================================
+local Hooks, Combat = (function()
 -- ============================================================================
 -- SILENT AIM HOOKS + COMBAT LOOPS + MOVEMENT / CAMERA
 -- ============================================================================
@@ -4901,10 +4941,14 @@ function Combat.stepSpeed()
 end
 
 
+return Hooks, Combat
+end)();
+
 -- ============================================================================
 -- MODULE: features/11_freecam.lua
 -- Свободная камера (WASD, мышь, Space/Ctrl).
 -- ============================================================================
+(function()
 -- ============================================================================
 -- FREECAM  (detached camera: mouse look, WASD, Space up, LeftCtrl down)
 -- ============================================================================
@@ -4978,10 +5022,13 @@ function State.Freecam.step(dt)
 end
 
 
+end)();
+
 -- ============================================================================
 -- MODULE: features/12_aspect43.lua
 -- Режим соотношения сторон 4:3.
 -- ============================================================================
+(function()
 -- ============================================================================
 -- 4:3 ASPECT RATIO  (fullscreen 4:3 framing: FOV matched to a 4:3 viewport)
 -- ============================================================================
@@ -5024,10 +5071,13 @@ function State.Aspect43.update()
 end
 
 
+end)();
+
 -- ============================================================================
 -- MODULE: features/13_hit_feedback.lua
 -- Звук и визуальный эффект попадания.
 -- ============================================================================
+(function()
 -- ============================================================================
 -- HIT FEEDBACK  (hit sound + hit effect drawn on the hit player)
 -- ============================================================================
@@ -5288,10 +5338,13 @@ function State.HitFeedback.clear()
 end
 
 
+end)();
+
 -- ============================================================================
 -- MODULE: features/14_skin.lua
 -- Локальный скин персонажа Tung Tung Tung Sahur и процедурная анимация конечностей.
 -- ============================================================================
+(function()
 -- ============================================================================
 -- LOCAL CHARACTER SKIN  (Tung Tung Tung Sahur - integrated asset version)
 -- The main Visuals > Character Skin toggle owns this feature.
@@ -6577,10 +6630,13 @@ end
 end
 
 
+end)();
+
 -- ============================================================================
 -- MODULE: features/15_weapon_chams.lua
 -- Wireframe/цветные чамсы оружия и RGB-подсветка.
 -- ============================================================================
+(function()
 -- ============================================================================
 -- WEAPON WIREFRAME CHAMS
 -- Tracks equipped Tools (all characters + viewmodels), loose Tools and
@@ -7074,10 +7130,13 @@ function State.WeaponChams.update()
 end
 
 
+end)();
+
 -- ============================================================================
 -- MODULE: features/16_car_fly.lua
 -- Полёт на транспорте (Car Fly).
 -- ============================================================================
+local CarFly = (function()
 -- ============================================================================
 -- CAR FLY
 -- ============================================================================
@@ -7276,10 +7335,14 @@ function CarFly.step(dt)
 end
 
 
+return CarFly
+end)();
+
 -- ============================================================================
 -- MODULE: features/17_interactions.lua
 -- Auto Arrest / Auto Loot: реестр промптов, детекторов и взаимодействий.
 -- ============================================================================
+local Interactions = (function()
 -- ============================================================================
 -- AUTO ARREST / AUTO LOOT INTERACTION REGISTRY
 -- ============================================================================
@@ -7649,10 +7712,14 @@ end
 State.Interactions = Interactions
 
 
+return Interactions
+end)();
+
 -- ============================================================================
 -- MODULE: features/18_alerts.lua
 -- Оповещения о полиции и преступниках рядом.
 -- ============================================================================
+(function()
 -- ============================================================================
 -- ALERTS
 -- ============================================================================
@@ -7691,10 +7758,13 @@ function Util.stepAlerts()
 end
 
 
+end)();
+
 -- ============================================================================
 -- MODULE: ui/19_framework.lua
 -- Базовый UI-фреймворк: слушатели, темы, локализация, Util.commitConfig.
 -- ============================================================================
+(function()
 -- ============================================================================
 -- UI FRAMEWORK  (dark glass, sidebar, RU/EN, themes, toasts, indicator)
 -- ============================================================================
@@ -7843,10 +7913,13 @@ function Util.commitConfig(path, value)
 end
 
 
+end)();
+
 -- ============================================================================
 -- MODULE: world/20_custom_sky.lua
 -- Клиентское кастомное небо (обратимо).
 -- ============================================================================
+(function()
 -- ============================================================================
 -- CUSTOM SKY (client-side, reversible)
 -- ============================================================================
@@ -8087,10 +8160,13 @@ UIRefs.addListener("Sky.Selected", function()
 end)
 
 
+end)();
+
 -- ============================================================================
 -- MODULE: world/21_custom_fog.lua
 -- Клиентский кастомный туман через Atmosphere (обратимо).
 -- ============================================================================
+(function()
 -- ============================================================================
 -- CUSTOM FOG (Atmosphere-based, reversible; local to this client)
 -- ============================================================================
@@ -8268,10 +8344,13 @@ UIRefs.addListener("Fog.Density", function()
 end)
 
 
+end)();
+
 -- ============================================================================
 -- MODULE: ui/22_sounds_notifications.lua
 -- Звуки, Toast-уведомления и всплывающие карточки.
 -- ============================================================================
+(function()
 -- ---------------------------------------------------------------------------
 -- Sounds + notifications
 -- ---------------------------------------------------------------------------
@@ -8365,10 +8444,13 @@ function State.Notify(title, body, kind, duration)
 end
 
 
+end)();
+
 -- ============================================================================
 -- MODULE: ui/23_menu_shell.lua
 -- Каркас меню: геометрия окна, refreshChrome, переключение вкладок.
 -- ============================================================================
+local windowW, windowH, sidebarW, collapsedW, collapsedH, islandW, islandH, islandTop, TABS = (function()
 -- ---------------------------------------------------------------------------
 -- Menu shell (classic 720x360 glass window, sliding glow, island)
 -- ---------------------------------------------------------------------------
@@ -8583,10 +8665,14 @@ local TABS = {
 }
 
 
+return windowW, windowH, sidebarW, collapsedW, collapsedH, islandW, islandH, islandTop, TABS
+end)();
+
 -- ============================================================================
 -- MODULE: ui/24_menu_build.lua
 -- Построение главного окна меню и таблицы подписей полей.
 -- ============================================================================
+local FIELD_LABELS = (function()
 function UIRefs.buildMenu()
     -- Remove stale GUI/effect instances left by an earlier injection before
     -- constructing a new menu. Duplicate ScreenGuis are a common source of
@@ -9447,10 +9533,14 @@ UIRefs.FieldLabels = FIELD_LABELS
 UIRefs.FieldPage = {}
 
 
+return FIELD_LABELS
+end)();
+
 -- ============================================================================
 -- MODULE: ui/25_controls.lua
 -- Фабрики элементов управления: тумблеры, слайдеры, выбор, цвет, клавиши, кастомное небо.
 -- ============================================================================
+local PAGE_DEFS = (function()
 local function fieldLabelKey(field)
     return FIELD_LABELS[field.path] or "label.esp"
 end
@@ -10203,10 +10293,14 @@ UIRefs.PageDefs = PAGE_DEFS
 -- Settings extras (classic flat rows: configs + session unload)
 -- ---------------------------------------------------------------------------
 
+return PAGE_DEFS
+end)();
+
 -- ============================================================================
 -- MODULE: ui/26_pages.lua
 -- Страницы вкладок, настройки конфигов и выгрузки, поиск по функциям.
 -- ============================================================================
+(function()
 function UIRefs.buildSettingsExtras(scroller, baseOrder)
     local th = UIRefs.theme()
     local order = baseOrder
@@ -10575,10 +10669,13 @@ function UIRefs.buildSearchUI()
 end
 
 
+end)();
+
 -- ============================================================================
 -- MODULE: app/27_input.lua
 -- Глобальный ввод: захват клавиш, перетаскивание окна, слайдеры, пружина окна.
 -- ============================================================================
+local stepWindowSpring, onGlobalInputBegan, onGlobalInputChanged, onGlobalInputEnded = (function()
 -- ============================================================================
 -- KEYBINDS / DRAG / SLIDER INPUT / BOOTSTRAP / CLEANUP
 -- ============================================================================
@@ -10760,10 +10857,14 @@ local function onGlobalInputEnded(input)
 end
 
 
+return stepWindowSpring, onGlobalInputBegan, onGlobalInputChanged, onGlobalInputEnded
+end)();
+
 -- ============================================================================
 -- MODULE: app/28_unload.lua
 -- Полная выгрузка скрипта (State.Unload).
 -- ============================================================================
+(function()
 function State.Unload()
     if not State.Alive then return end
     State.Alive = false
@@ -10849,10 +10950,13 @@ function State.Unload()
 end
 
 
+end)();
+
 -- ============================================================================
 -- MODULE: app/29_runtime.lua
 -- Привязка RenderStep/Heartbeat циклов и анимация нажатия кнопок.
 -- ============================================================================
+local bindAllRuntime, bindMenuClickFeedback = (function()
 local function bindAllRuntime()
     bindRender("RWEESNE_Freecam", Enum.RenderPriority.Camera.Value + 1, function(dt)
         if State.Alive then pcall(State.Freecam.step, dt) end
@@ -10962,10 +11066,14 @@ local function bindMenuClickFeedback(root)
 end
 
 
+return bindAllRuntime, bindMenuClickFeedback
+end)();
+
 -- ============================================================================
 -- MODULE: app/30_bootstrap.lua
 -- Инициализация интерфейса и запуск скрипта.
 -- ============================================================================
+(function()
 local function initScript()
     UIRefs.buildMenu()
     UIRefs.buildPages()
@@ -11008,4 +11116,6 @@ local initOk, initErr = pcall(initScript)
 if not initOk then
     warn("[RWEESNE v2] init failed: " .. tostring(initErr))
 end
+
+end)();
 

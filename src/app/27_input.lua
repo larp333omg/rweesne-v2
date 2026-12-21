@@ -2,6 +2,7 @@
 -- MODULE: app/27_input.lua
 -- Глобальный ввод: захват клавиш, перетаскивание окна, слайдеры, пружина окна.
 -- ============================================================================
+local stepWindowSpring, onGlobalInputBegan, onGlobalInputChanged, onGlobalInputEnded = (function()
 -- ============================================================================
 -- KEYBINDS / DRAG / SLIDER INPUT / BOOTSTRAP / CLEANUP
 -- ============================================================================
@@ -182,3 +183,6 @@ local function onGlobalInputEnded(input)
     end
 end
 
+
+return stepWindowSpring, onGlobalInputBegan, onGlobalInputChanged, onGlobalInputEnded
+end)();

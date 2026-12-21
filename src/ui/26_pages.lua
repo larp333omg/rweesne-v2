@@ -2,6 +2,7 @@
 -- MODULE: ui/26_pages.lua
 -- Страницы вкладок, настройки конфигов и выгрузки, поиск по функциям.
 -- ============================================================================
+(function()
 function UIRefs.buildSettingsExtras(scroller, baseOrder)
     local th = UIRefs.theme()
     local order = baseOrder
@@ -369,3 +370,5 @@ function UIRefs.buildSearchUI()
     end)
 end
 
+
+end)();

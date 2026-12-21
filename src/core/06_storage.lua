@@ -2,6 +2,7 @@
 -- MODULE: core/06_storage.lua
 -- Схема конфигурации и сохранение/загрузка/удаление конфигов.
 -- ============================================================================
+local CONFIG_SCHEMA, SCHEMA_BY_PATH = (function()
 -- ============================================================================
 -- CONFIG SCHEMA + PERSISTENCE
 -- ============================================================================
@@ -249,3 +250,6 @@ function Util.configDeleteNamed(name)
     return done and true or false, (not done) and "failed" or nil
 end
 
+
+return CONFIG_SCHEMA, SCHEMA_BY_PATH
+end)();
