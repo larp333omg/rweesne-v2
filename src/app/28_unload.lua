@@ -21,6 +21,7 @@ function State.Unload()
     end
     table.clear(State.Connections)
     if State.Hooks then pcall(State.Hooks.uninstall) end
+    if Combat.restoreNoRecoilHook then pcall(Combat.restoreNoRecoilHook) end
     if State.SilentRestore then pcall(State.SilentRestore) end
     -- Restore movement state before destroying visuals.
     pcall(function() Combat.stepSpeed() end)

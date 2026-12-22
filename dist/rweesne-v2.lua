@@ -4543,54 +4543,95 @@ end
 State.NoRecoilLastCF = nil
 State.NoRecoilYawSens = nil
 State.NoRecoilPitchSens = nil
-local function angleDelta(nowA, prevA)
-    local diff = nowA - prevA
-    while diff > math.pi do diff -= math.pi * 2 end
-    while diff < -math.pi do diff += math.pi * 2 end
-    return diff
+State.RecoilHook = nil
+State.NoRecoilHookRetry = 0
+
+-- RobRush computes camera recoil in GunFeel.recoilStep(delta, dt); its RRCombat
+-- render step rotates the camera by the returned Vector2 (yaw/pitch). Instead
+-- of trying to guess and undo that rotation on the camera CFrame (which failed
+-- while aiming/moving because recoil also changes yaw), neutralise recoil at
+-- the source. The original function still runs so its internal recoil state
+-- stays in sync for when the toggle is turned off.
+local function noRecoilActive()
+    if not State.Alive or not Config.Rage.NoRecoil then return false end
+    if State.MenuOpen or State.TypingCached then return false end
+    if State.Freecam and State.Freecam.Active then return false end
+    return true
 end
 
-function Combat.stepNoRecoil()
-    if not State.Alive or not Config.Rage.NoRecoil then State.NoRecoilLastCF = nil; return end
-    if State.Freecam and State.Freecam.Active then State.NoRecoilLastCF = nil; return end
-    if State.MenuOpen or State.TypingCached then State.NoRecoilLastCF = nil; return end
-    local cam = workspace.CurrentCamera
-    if not cam then State.NoRecoilLastCF = nil; return end
-    local cur = cam.CFrame
-    local prev = State.NoRecoilLastCF
-    State.NoRecoilLastCF = cur
-    if not prev then return end
-    if Config.Aim.Enabled and not Config.Aim.Silent and State.Target then return end
-    -- Silent aim must never fight the camera controller (vehicles, third-person
-    -- recoil, etc.); leave the camera fully to the game while silent is locked.
-    if Config.Aim.Silent then State.NoRecoilLastCF = nil; return end
-    if not hasActiveWeapon() then State.NoRecoilLastCF = nil; return end
-    if not Combat.firingNow() then return end
-    local dx, dy = 0, 0
+local function recoilHookInstalled(hook)
+    return hook and hook.module
+        and hook.module.recoilStep == hook.wrapper
+        and (hook.kickWrapper == nil or hook.module.kickStep == hook.kickWrapper)
+end
+
+local function restoreNoRecoilHook()
+    local hook = State.RecoilHook
+    if not hook then return end
+    State.RecoilHook = nil
     pcall(function()
-        local d = UserInputService:GetMouseDelta()
-        if typeof(d) == "Vector2" then dx, dy = d.X, d.Y end
+        if hook.module and hook.module.recoilStep == hook.wrapper then
+            hook.module.recoilStep = hook.original
+        end
+        if hook.module and hook.kickWrapper and hook.module.kickStep == hook.kickWrapper then
+            hook.module.kickStep = hook.originalKick
+        end
     end)
-    if math.abs(dx) >= 0.05 or math.abs(dy) >= 0.05 then
-        -- Never reconstruct the view from estimated mouse sensitivity while
-        -- mouse look is active: that caused accumulating camera drift.
-        State.NoRecoilLastCF = cur
-        return
-    end
-    local curPitch, curYaw = cur:ToOrientation()
-    local prevPitch, prevYaw = prev:ToOrientation()
-    local yawDelta = angleDelta(curYaw, prevYaw)
-    local pitchDelta = angleDelta(curPitch, prevPitch)
-    -- Only cancel a small upward recoil kick with an unchanged yaw. Anything
-    -- else (mouse look, vehicle turn, teleport, camera shake) belongs to the
-    -- game; touching it fought the camera controller.
-    if math.abs(yawDelta) > math.rad(0.75) or pitchDelta < math.rad(0.02) or pitchDelta > math.rad(12) then
-        State.NoRecoilLastCF = cur
-        return
-    end
-    local fixed = CFrame.new(cur.Position) * CFrame.fromOrientation(prevPitch, curYaw, 0)
-    cam.CFrame = fixed
-    State.NoRecoilLastCF = fixed
+end
+
+function Combat.ensureNoRecoilHook()
+    local hook = State.RecoilHook
+    if recoilHookInstalled(hook) then return true end
+    if hook then restoreNoRecoilHook() end
+    local ok = pcall(function()
+        local rs = game:GetService("ReplicatedStorage")
+        local rw = rs:FindFirstChild("RobRushWeapons")
+        local gf = rw and rw:FindFirstChild("GunFeel")
+        if not gf then return end
+        local mod = require(gf)
+        if type(mod) ~= "table" or type(mod.recoilStep) ~= "function" then return end
+        local newHook = { module = mod }
+        local original = mod.recoilStep
+        local wrapper = function(a, b)
+            local result = original(a, b)
+            if noRecoilActive() then
+                return Vector2.zero
+            end
+            return result
+        end
+        mod.recoilStep = wrapper
+        if mod.recoilStep ~= wrapper then return end
+        newHook.original, newHook.wrapper = original, wrapper
+        -- kickStep returns (fovKick, rollKick); the game applies rollKick as a
+        -- camera roll "punch" on every shot. Keep the FOV punch untouched but
+        -- remove the roll so the sight stays completely steady.
+        if type(mod.kickStep) == "function" then
+            local originalKick = mod.kickStep
+            local kickWrapper = function(dt)
+                local fov, roll = originalKick(dt)
+                if noRecoilActive() then return fov, 0 end
+                return fov, roll
+            end
+            mod.kickStep = kickWrapper
+            if mod.kickStep == kickWrapper then
+                newHook.originalKick, newHook.kickWrapper = originalKick, kickWrapper
+            end
+        end
+        State.RecoilHook = newHook
+    end)
+    if not ok then State.RecoilHook = nil end
+    return State.RecoilHook ~= nil
+end
+
+Combat.restoreNoRecoilHook = restoreNoRecoilHook
+
+function Combat.stepNoRecoil()
+    if not State.Alive then return end
+    if recoilHookInstalled(State.RecoilHook) then return end
+    local now = os.clock()
+    if now < (State.NoRecoilHookRetry or 0) then return end
+    State.NoRecoilHookRetry = now + 1
+    Combat.ensureNoRecoilHook()
 end
 
 State.SpinAngle = 0
@@ -10770,6 +10811,7 @@ function State.Unload()
     end
     table.clear(State.Connections)
     if State.Hooks then pcall(State.Hooks.uninstall) end
+    if Combat.restoreNoRecoilHook then pcall(Combat.restoreNoRecoilHook) end
     if State.SilentRestore then pcall(State.SilentRestore) end
     -- Restore movement state before destroying visuals.
     pcall(function() Combat.stepSpeed() end)
