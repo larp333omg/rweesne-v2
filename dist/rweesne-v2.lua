@@ -3758,6 +3758,51 @@ local function hasActiveWeapon()
     return named ~= nil and named:FindFirstChild("RRWeaponVisuals") ~= nil
 end
 
+-- The workspace __namecall hook must stay 100% pure Lua until oldNamecall is
+-- invoked: ANY Instance method call (FindFirstChild, IsA, UIS:IsMouseButtonPressed,
+-- etc.) inside it overwrites getnamecallmethod() and makes oldNamecall execute
+-- the wrong method, erroring the game's camera/weapon scripts. Cache everything
+-- the hook needs once per frame outside of it.
+State.HookCache = {
+    Weapon = false,
+    MouseHeld = false,
+    HandlePos = nil,
+    SeatPos = nil,
+    SelfPositions = {},
+}
+local function refreshHookCache()
+    local cache = State.HookCache
+    if not cache then return end
+    cache.Weapon = hasActiveWeapon()
+    local held = false
+    pcall(function()
+        held = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) == true
+    end)
+    cache.MouseHeld = held
+    cache.HandlePos, cache.SeatPos = nil, nil
+    local positions = cache.SelfPositions
+    if not positions then positions = {}; cache.SelfPositions = positions end
+    table.clear(positions)
+    local char = Util.getLocalCharacter()
+    if not char then return end
+    local tool = char:FindFirstChildOfClass("Tool")
+    local handle = tool and tool:FindFirstChild("Handle")
+    if handle and handle:IsA("BasePart") then cache.HandlePos = handle.Position end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        pcall(function()
+            local s = hum.SeatPart
+            if s and s:IsA("BasePart") then cache.SeatPos = s.Position end
+        end)
+    end
+    for _, name in ipairs({ "HumanoidRootPart", "Head", "UpperTorso", "Torso" }) do
+        local body = char:FindFirstChild(name)
+        if body and body:IsA("BasePart") then
+            positions[#positions + 1] = body.Position
+        end
+    end
+end
+
 function Combat.firingNow()
     if not State.Alive then return false end
     if not hasActiveWeapon() then return false end
@@ -3773,26 +3818,25 @@ end
 
 function Hooks.install()
     if Hooks.Installed then return true end
+    refreshHookCache()
     -- The mouse object can be missing in some executors; the workspace
     -- namecall hook (raycasts / camera rays) is still installed without it.
     local mouse = getPlayerMouse()
     local oldNamecall
+    local hookCache = State.HookCache
     local function hookFiringNow()
         if not State.Alive or State.MenuOpen or State.TypingCached then return false end
-        if not hasActiveWeapon() then return false end
-        if State.MouseDown then return true end
+        if not hookCache.Weapon then return false end
+        if State.MouseDown or hookCache.MouseHeld then return true end
         local now = os.clock()
         if now <= (State.RedirectUntil or 0) then return true end
         if (now - (State.LastFireStamp or 0)) <= 0.15 then return true end
         if (now - (State.LastToolActivate or 0)) <= 0.2 then return true end
-        -- Covers the first click when the game's input handler runs before
-        -- our InputBegan connection updates State.MouseDown.
-        local ok, pressed = pcall(function() return UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) end)
-        return ok and pressed == true
+        return false
     end
     local function hookSilentReady()
         if not State.Alive or State.MenuOpen or not State.SilentPartValid or State.TypingCached then return false end
-        if not hasActiveWeapon() then return false end
+        if not hookCache.Weapon then return false end
         local part, pos = State.SilentPart, State.SilentPos
         if not part or not pos or not part.Parent then return false end
         if Config.Aim.Silent == true then
@@ -3808,8 +3852,8 @@ function Hooks.install()
     end
     local function hookNoSpreadReady()
         if not State.Alive or State.MenuOpen or State.TypingCached or not Config.Rage.NoSpread then return false end
-        if not hasActiveWeapon() then return false end
-        if State.MouseDown then return true end
+        if not hookCache.Weapon then return false end
+        if State.MouseDown or hookCache.MouseHeld then return true end
         return (os.clock() - (State.LastFireStamp or 0)) <= 0.2
     end
     local function liveCamCF()
@@ -3888,36 +3932,28 @@ function Hooks.install()
             local targetDist = toTarget.Magnitude
             if targetDist > 0.05 and dirUnit:Dot(toTarget / targetDist) > 0.85 then atTarget = true end
         end
-        local char = Util.getLocalCharacter()
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        local seatPart = nil
-        if hum then
-            local okSeat, s = pcall(function() return hum.SeatPart end)
-            if okSeat and s and s:IsA("BasePart") then seatPart = s end
-        end
-        -- Never redirect casts aimed straight at the local character: those are
-        -- camera occlusion/third-person probes, not shots.
-        if char then
-            for _, name in ipairs({ "HumanoidRootPart", "Head", "UpperTorso", "Torso" }) do
-                local body = char:FindFirstChild(name)
-                if body and body:IsA("BasePart") then
-                    local toSelf = body.Position - origin
-                    local d = toSelf.Magnitude
-                    if d > 0.1 and d < 55 and dirUnit:Dot(toSelf / d) > 0.9 then return false end
-                end
+        local cache = State.HookCache
+        local selfPositions = cache and cache.SelfPositions
+        if selfPositions then
+            -- Never redirect casts aimed straight at the local character: those
+            -- are camera occlusion/third-person probes, not shots.
+            for i = 1, #selfPositions do
+                local toSelf = selfPositions[i] - origin
+                local d = toSelf.Magnitude
+                if d > 0.1 and d < 55 and dirUnit:Dot(toSelf / d) > 0.9 then return false end
             end
         end
+        local handlePos = cache and cache.HandlePos
+        local seatPos = cache and cache.SeatPos
         -- Same for casts aimed at the vehicle the player is sitting in; in-car
         -- camera collision probes are frequent and must stay untouched.
-        if seatPart then
-            local toSeat = seatPart.Position - origin
+        if seatPos then
+            local toSeat = seatPos - origin
             local d = toSeat.Magnitude
             if d > 0.1 and d < 55 and dirUnit:Dot(toSeat / d) > 0.9 then return false end
         end
-        local tool = char and char:FindFirstChildOfClass("Tool")
-        local handle = tool and tool:FindFirstChild("Handle")
-        local nearHandle = handle and handle:IsA("BasePart") and (origin - handle.Position).Magnitude <= 8 or false
-        local nearSeat = seatPart and (origin - seatPart.Position).Magnitude <= 20 or false
+        local nearHandle = handlePos ~= nil and (origin - handlePos).Magnitude <= 8 or false
+        local nearSeat = seatPos ~= nil and (origin - seatPos).Magnitude <= 20 or false
         local camDist = (origin - camPos).Magnitude
         local nearCam = camDist <= 10
         -- Never redirect raycasts that do not originate at a real weapon or
@@ -3938,6 +3974,12 @@ function Hooks.install()
         return true
     end
     local function newNamecall(self, ...)
+        -- Fast path: almost every namecall in the game targets other instances.
+        -- Return immediately without reading getnamecallmethod() or touching any
+        -- other Instance method so the outer namecall context stays intact.
+        if self ~= workspace then
+            return oldNamecall(self, ...)
+        end
         if State.SilentRayBypass then
             return oldNamecall(self, ...)
         end
@@ -3948,9 +3990,6 @@ function Hooks.install()
         -- made the camera fly away during shooting. ROB RUN computes bullets
         -- from the cursor camera ray + workspace raycast, which is redirected
         -- below only when it is clearly a long-range weapon shot.
-        if self ~= workspace then
-            return oldNamecall(self, ...)
-        end
         if method ~= "Raycast" and method ~= "FindPartOnRay" and method ~= "FindPartOnRayWithIgnoreList"
             and method ~= "FindPartOnRayWithWhitelist" and method ~= "Spherecast" and method ~= "Blockcast" then
             return oldNamecall(self, ...)
@@ -4447,6 +4486,7 @@ end
 local nextAutoFire, nextTrigger, nextRapid = 0, 0, 0
 function Combat.heartbeat()
     if not State.Alive then return end
+    refreshHookCache()
     local now = os.clock()
     if Hooks.sync then pcall(Hooks.sync) end
     local rage, aim = Config.Rage, Config.Aim
