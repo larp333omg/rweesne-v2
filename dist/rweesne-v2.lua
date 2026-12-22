@@ -3862,9 +3862,16 @@ function Hooks.install()
         if cf then return cf end
         return State.HookCamCF
     end
-    -- Pure Lua / RaycastParams helpers: no Instance namecalls here, because the
-    -- outer workspace:Method() call relies on the active namecall method staying
-    -- untouched until oldNamecall is invoked.
+    -- Pure Lua / RaycastParams helpers: no namecalls at all here (not even
+    -- Vector3:Dot, which is a namecall too!), because the outer
+    -- workspace:Method() call relies on the active namecall method staying
+    -- untouched until oldNamecall is invoked. Using Vector3:Dot before
+    -- oldNamecall made every redirected shot raycast fail with
+    -- "Dot is not a valid member of Workspace", which aborted fire() before
+    -- Combat:FireServer("shoot", ...) and made the weapon stop shooting.
+    local function dot3(a, b)
+        return a.X * b.X + a.Y * b.Y + a.Z * b.Z
+    end
     local function hookFilterList(current)
         local list = {}
         if type(current) == "table" then
@@ -3930,7 +3937,7 @@ function Hooks.install()
         if silentOn and State.SilentPartValid and State.SilentPos then
             local toTarget = State.SilentPos - origin
             local targetDist = toTarget.Magnitude
-            if targetDist > 0.05 and dirUnit:Dot(toTarget / targetDist) > 0.85 then atTarget = true end
+            if targetDist > 0.05 and dot3(dirUnit, toTarget / targetDist) > 0.85 then atTarget = true end
         end
         local cache = State.HookCache
         local selfPositions = cache and cache.SelfPositions
@@ -3940,7 +3947,7 @@ function Hooks.install()
             for i = 1, #selfPositions do
                 local toSelf = selfPositions[i] - origin
                 local d = toSelf.Magnitude
-                if d > 0.1 and d < 55 and dirUnit:Dot(toSelf / d) > 0.9 then return false end
+                if d > 0.1 and d < 55 and dot3(dirUnit, toSelf / d) > 0.9 then return false end
             end
         end
         local handlePos = cache and cache.HandlePos
@@ -3950,7 +3957,7 @@ function Hooks.install()
         if seatPos then
             local toSeat = seatPos - origin
             local d = toSeat.Magnitude
-            if d > 0.1 and d < 55 and dirUnit:Dot(toSeat / d) > 0.9 then return false end
+            if d > 0.1 and d < 55 and dot3(dirUnit, toSeat / d) > 0.9 then return false end
         end
         local nearHandle = handlePos ~= nil and (origin - handlePos).Magnitude <= 8 or false
         local nearSeat = seatPos ~= nil and (origin - seatPos).Magnitude <= 20 or false
@@ -3963,7 +3970,7 @@ function Hooks.install()
         -- A silent-aim shot ray whose original trajectory already points toward
         -- the target is accepted from any plausible weapon origin.
         if atTarget then return true end
-        local lookDot = dirUnit:Dot(camLook)
+        local lookDot = dot3(dirUnit, camLook)
         -- No-spread only affects rays that already travel along the camera aim
         -- (spread). Anything further off-axis is a game/camera probe; without
         -- this, redirecting a probe to camera look made the camera swing.
