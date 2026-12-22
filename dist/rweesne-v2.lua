@@ -19,7 +19,6 @@
 --   features/10_combat.lua
 --   features/11_freecam.lua
 --   features/12_aspect43.lua
---   features/12_camera_fov.lua
 --   features/13_hit_feedback.lua
 --   features/14_skin.lua
 --   features/15_weapon_chams.lua
@@ -218,8 +217,6 @@ local function defaultConfig()
             FreecamSpeed = 60,
             FreecamKey = Enum.KeyCode.F,
             Aspect43 = false,
-            FovEnabled = false,
-            FovValue = 70,
         },
         Hit = {
             Sound = true,
@@ -318,7 +315,6 @@ local STRINGS = {
         ["label.loot"] = "Auto loot", ["label.lootradius"] = "Auto loot radius",
         ["label.carfly"] = "Car fly", ["label.carflyspeed"] = "Car fly speed", ["label.carflykey"] = "Car fly key",
         ["label.freecam"] = "Freecam", ["label.freecamspeed"] = "Freecam speed", ["label.freecamkey"] = "Freecam key", ["label.aspect43"] = "4:3 aspect ratio",
-        ["label.fovenabled"] = "FOV changer", ["label.fovvalue"] = "Camera FOV",
         ["label.hitsound"] = "Hit sound", ["label.hiteffect"] = "Hit effect",
         ["label.language"] = "Language", ["label.theme"] = "Theme", ["label.menukey"] = "Menu key",
         ["label.indicator"] = "Indicator", ["label.notifications"] = "Notifications", ["label.sounds"] = "Sounds",
@@ -383,7 +379,6 @@ local STRINGS = {
         ["label.loot"] = "Auto loot", ["label.lootradius"] = "Радиус Auto loot",
         ["label.carfly"] = "Car fly", ["label.carflyspeed"] = "Скорость Car fly", ["label.carflykey"] = "Клавиша Car fly",
         ["label.freecam"] = "Freecam", ["label.freecamspeed"] = "Скорость Freecam", ["label.freecamkey"] = "Клавиша Freecam", ["label.aspect43"] = "Формат 4:3",
-        ["label.fovenabled"] = "Изменение FOV", ["label.fovvalue"] = "FOV камеры",
         ["label.hitsound"] = "Звук попадания", ["label.hiteffect"] = "Эффект попадания",
         ["label.language"] = "Язык", ["label.theme"] = "Тема", ["label.menukey"] = "Клавиша меню",
         ["label.indicator"] = "Индикатор", ["label.notifications"] = "Уведомления", ["label.sounds"] = "Звуки",
@@ -812,7 +807,6 @@ local CONFIG_SCHEMA = {
     { path = "Camera.Freecam" }, { path = "Camera.FreecamSpeed", min = 10, max = 400, step = 5 },
     { path = "Camera.FreecamKey", key = true },
     { path = "Camera.Aspect43" },
-    { path = "Camera.FovEnabled" }, { path = "Camera.FovValue", min = 30, max = 120, step = 1 },
 
     { path = "Hit.Sound" }, { path = "Hit.Effect" },
 
@@ -5059,12 +5053,6 @@ function State.Aspect43.clear()
 end
 function State.Aspect43.update()
     local a = State.Aspect43
-    -- Manual FOV override owns cam.FieldOfView while enabled; stand down so
-    -- the two modifiers never fight over the camera.
-    if Config.Camera and Config.Camera.FovEnabled == true then
-        if a.Active then State.Aspect43.clear() end
-        return
-    end
     if not (Config.Camera and Config.Camera.Aspect43 == true) then
         if a.Active then State.Aspect43.clear() end
         return
@@ -5093,47 +5081,6 @@ function State.Aspect43.update()
 end
 
 
-end)();
-
--- ============================================================================
--- MODULE: features/12_camera_fov.lua
--- Изменение FOV камеры (Camera.FovEnabled / Camera.FovValue).
--- ============================================================================
-(function()
--- ============================================================================
--- CAMERA FOV OVERRIDE (slider 30..120, restored when toggled off/unload)
--- ============================================================================
-State.CameraFov = { Active = false, BaseFov = nil, AppliedFov = nil }
-
-function State.CameraFov.clear()
-    local f = State.CameraFov
-    if f.Active then
-        local cam = workspace.CurrentCamera
-        local restore = f.BaseFov
-        if cam and restore then pcall(function() cam.FieldOfView = restore end) end
-    end
-    f.Active, f.BaseFov, f.AppliedFov = false, nil, nil
-end
-
-function State.CameraFov.update()
-    local f = State.CameraFov
-    if not (Config.Camera and Config.Camera.FovEnabled == true) then
-        if f.Active then State.CameraFov.clear() end
-        return
-    end
-    local cam = workspace.CurrentCamera
-    if not cam then return end
-    local target = math.clamp(tonumber(Config.Camera.FovValue) or 70, 30, 120)
-    local cur = tonumber(cam.FieldOfView) or 70
-    if not f.Active then
-        f.Active = true
-        f.BaseFov = cur
-    end
-    f.AppliedFov = target
-    if math.abs(cur - target) > 0.01 then
-        pcall(function() cam.FieldOfView = target end)
-    end
-end
 end)();
 
 -- ============================================================================
@@ -9659,7 +9606,6 @@ local FIELD_LABELS = {
     ["Rage.AutoArrestRadius"] = "label.arrestradius", ["Rage.AutoLoot"] = "label.loot", ["Rage.AutoLootRadius"] = "label.lootradius",
     ["Rage.CarFly"] = "label.carfly", ["Rage.CarFlySpeed"] = "label.carflyspeed", ["Rage.CarFlyKey"] = "label.carflykey",
     ["Camera.Freecam"] = "label.freecam", ["Camera.FreecamSpeed"] = "label.freecamspeed", ["Camera.FreecamKey"] = "label.freecamkey", ["Camera.Aspect43"] = "label.aspect43",
-    ["Camera.FovEnabled"] = "label.fovenabled", ["Camera.FovValue"] = "label.fovvalue",
     ["Hit.Sound"] = "label.hitsound", ["Hit.Effect"] = "label.hiteffect",
     ["Alerts.Police"] = "label.alertpolice", ["Alerts.Criminals"] = "label.alertcriminals", ["Alerts.Distance"] = "label.alertdist",
 }
@@ -10830,7 +10776,7 @@ local PAGE_DEFS = {
             { key = "sec.aim", paths = { "Aim.Enabled", "Aim.Silent", "Aim.VisibleCheck", "Aim.Part", "Aim.Priority", "Aim.Prediction", "Aim.PredictionTime", "Aim.NoKnockout", "Aim.HighlightTarget", "Aim.Fov", "Aim.Smoothness", "Aim.MaxDistance", "Aim.TargetColor" } },
             { key = "sec.targets", paths = { "Aim.Police", "Aim.Criminals", "Aim.Peaceful" } },
             { key = "sec.hud", paths = { "Aim.ShowFov", "Aim.ShowMeters", "Aim.Crosshair", "Aim.CrosshairStyle", "Aim.CrosshairColor" } },
-            { key = "sec.camera", paths = { "Camera.FovEnabled", "Camera.FovValue", "Camera.Freecam", "Camera.FreecamKey", "Camera.FreecamSpeed", "Camera.Aspect43" } },
+            { key = "sec.camera", paths = { "Camera.Freecam", "Camera.FreecamKey", "Camera.FreecamSpeed", "Camera.Aspect43" } },
             { key = "sec.hit", paths = { "Hit.Sound", "Hit.Effect" } },
         },
     },
@@ -11461,7 +11407,6 @@ function State.Unload()
     pcall(function() Combat.stepSpeed() end)
     pcall(function() Combat.stepSpin(0) end)
     if State.Freecam then pcall(State.Freecam.stop) end
-    if State.CameraFov then pcall(State.CameraFov.clear) end
     if State.Aspect43 then pcall(State.Aspect43.clear) end
     if State.Skin then pcall(State.Skin.clear) end
     if State.CustomSky then pcall(State.CustomSky.clear) end
@@ -11540,7 +11485,6 @@ local function bindAllRuntime()
     bindRender("RWEESNE_Visuals", Enum.RenderPriority.Camera.Value + 2, function()
         if not State.Alive then return end
         pcall(State.Aspect43.update)
-        pcall(State.CameraFov.update)
         pcall(Entities.updatePlayers)
         local cam = workspace.CurrentCamera
         if cam then

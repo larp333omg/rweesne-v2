@@ -36,7 +36,6 @@ MODULES = [
     "features/10_combat.lua",
     "features/11_freecam.lua",
     "features/12_aspect43.lua",
-    "features/12_camera_fov.lua",
     "features/13_hit_feedback.lua",
     "features/14_skin.lua",
     "features/15_weapon_chams.lua",

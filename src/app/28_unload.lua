@@ -27,7 +27,6 @@ function State.Unload()
     pcall(function() Combat.stepSpeed() end)
     pcall(function() Combat.stepSpin(0) end)
     if State.Freecam then pcall(State.Freecam.stop) end
-    if State.CameraFov then pcall(State.CameraFov.clear) end
     if State.Aspect43 then pcall(State.Aspect43.clear) end
     if State.Skin then pcall(State.Skin.clear) end
     if State.CustomSky then pcall(State.CustomSky.clear) end
