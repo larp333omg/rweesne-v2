@@ -1,7 +1,7 @@
 -- ============================================================================
 -- MODULE: ui/24_menu_snow.lua
--- Снег в меню: снежинки по всему экрану (только при открытом меню), шапка
--- снега на верхней кромке окна и её физическое осыпание при движении курсора.
+-- Снег в меню: густой снегопад по всему экрану (только при открытом меню),
+-- шапка снега СВЕРХУ на кромке окна и её физическое осыпание курсором.
 -- ============================================================================
 (function()
 local W = State.MenuW or 720
@@ -10,11 +10,13 @@ local COLUMNS = 58
 local COL_W = W / COLUMNS
 local CAP_FRONT_W = COL_W * 1.9
 local CAP_BACK_W = COL_W * 2.08
+local CAP_OVERLAP = 2.6
 local BRUSH_RADIUS = 30
-local BRUSH_TOP = 34
-local MAX_FLAKES = 96
+local BRUSH_TOP = 26
+local BRUSH_TOP_ABOVE = 28
+local MAX_FLAKES = 230
 local MAX_DEBRIS = 96
-local GRAVITY = 620
+local GRAVITY = 720
 local REGROW_BASE = 2.4
 
 local DEBRIS_COLORS = {
@@ -43,21 +45,25 @@ local function spawnDebris(S, x, y, vx, vy, size, life, rot, spin, color, transp
     f.Visible = true
 end
 
-local function buildSnowLayer(S, body, gui)
+local function buildSnowLayer(S, gui)
     if S.Layer then pcall(function() S.Layer:Destroy() end) end
     if S.FlakeLayer then pcall(function() S.FlakeLayer:Destroy() end) end
 
-    -- Snow cap + brush debris live on the menu itself (top edge of the window).
-    local layer = new("Frame", {
-        Name = "MenuSnow", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
-        BorderSizePixel = 0, ClipsDescendants = false, ZIndex = 30, Parent = body,
+    -- Snow cap + brush debris sit ON TOP of the menu window (outer top edge),
+    -- as a sibling above the menu root so the cap can extend above its bounds.
+    local capLayer = new("Frame", {
+        Name = "MenuSnowCap", BackgroundTransparency = 1, BorderSizePixel = 0,
+        ClipsDescendants = false, ZIndex = 56, Parent = gui,
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromOffset(0, 0), Size = UDim2.fromOffset(W, H),
     })
-    S.Layer = layer
+    S.Layer = capLayer
     S.Columns = {}
     S.Debris = {}
     S.DebrisNext = 0
     S.Budget = 0
     S.LastMouse = nil
+    S.LastSX, S.LastSY = nil, nil
 
     -- Bumpy snow blanket resting on the top edge of the menu.
     local seed = math.random() * 6.283
@@ -68,15 +74,15 @@ local function buildSnowLayer(S, body, gui)
         local maxH = 7.0 + math.clamp(lump, 0, 1) * 9.0
         local back = new("Frame", {
             Name = "SnowBack" .. i, BackgroundColor3 = Color3.fromRGB(180, 204, 234),
-            BackgroundTransparency = 0.3, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0),
-            Position = UDim2.fromOffset(cx, 0), Size = UDim2.fromOffset(CAP_BACK_W, 0),
-            Visible = false, ZIndex = 1, Parent = layer,
+            BackgroundTransparency = 0.3, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 1),
+            Position = UDim2.fromOffset(cx, CAP_OVERLAP), Size = UDim2.fromOffset(CAP_BACK_W, 0),
+            Visible = false, ZIndex = 1, Parent = capLayer,
         }, { corner(UDim.new(1, 0)) })
         local front = new("Frame", {
             Name = "SnowFront" .. i, BackgroundColor3 = Color3.fromRGB(248, 251, 255),
-            BackgroundTransparency = 0.04, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0),
-            Position = UDim2.fromOffset(cx, 0), Size = UDim2.fromOffset(CAP_FRONT_W, 0),
-            Visible = false, ZIndex = 2, Parent = layer,
+            BackgroundTransparency = 0.04, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 1),
+            Position = UDim2.fromOffset(cx, CAP_OVERLAP), Size = UDim2.fromOffset(CAP_FRONT_W, 0),
+            Visible = false, ZIndex = 2, Parent = capLayer,
         }, { corner(UDim.new(1, 0)) })
         S.Columns[i] = {
             X = cx, Max = maxH, H = maxH * (S.Build or 0.28), Hold = 0,
@@ -91,7 +97,7 @@ local function buildSnowLayer(S, body, gui)
             Name = "Debris" .. i, BackgroundColor3 = DEBRIS_COLORS[1],
             BackgroundTransparency = 0.1, BorderSizePixel = 0,
             AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(0, 0),
-            Position = UDim2.fromOffset(-20, -20), Visible = false, ZIndex = 4, Parent = layer,
+            Position = UDim2.fromOffset(-20, -20), Visible = false, ZIndex = 4, Parent = capLayer,
         }, { corner(UDim.new(1, 0)) })
         S.Debris[i] = {
             Frame = fr, Active = false, X = 0, Y = 0, VX = 0, VY = 0,
@@ -99,7 +105,7 @@ local function buildSnowLayer(S, body, gui)
         }
     end
 
-    -- Full-screen snowfall layer (visible only while the menu is open).
+    -- Full-screen dense snowfall layer (visible only while the menu is open).
     local flakeLayer = new("Frame", {
         Name = "MenuSnowfall", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
         BorderSizePixel = 0, ZIndex = 50, Parent = gui,
@@ -114,10 +120,10 @@ local function buildSnowLayer(S, body, gui)
     S.FlakeScale = nil
     S.Flakes = {}
     for i = 1, MAX_FLAKES do
-        local size = 1.8 + math.random() * 2.4
+        local size = 2.0 + math.random() * 2.8
         local fr = new("Frame", {
             Name = "Flake" .. i, BackgroundColor3 = DEBRIS_COLORS[math.random(#DEBRIS_COLORS)],
-            BackgroundTransparency = 0.16 + math.random() * 0.44, BorderSizePixel = 0,
+            BackgroundTransparency = 0.12 + math.random() * 0.46, BorderSizePixel = 0,
             AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(size, size),
             Position = UDim2.fromOffset(math.random(6, fw - 6), math.random(0, fh)),
             ZIndex = 1, Parent = flakeLayer,
@@ -127,7 +133,7 @@ local function buildSnowLayer(S, body, gui)
             BaseSize = size,
             X = math.random(6, fw - 6),
             Y = math.random(0, fh),
-            Speed = 22 + math.random() * 52,
+            Speed = 22 + math.random() * 58,
             Drift = (math.random() - 0.5) * 18,
             Sway = 4 + math.random() * 14,
             SwaySpeed = 1.1 + math.random() * 2.4,
@@ -146,16 +152,29 @@ local function ensureSnow()
         S = { Build = 0.28, MouseVX = 0, MouseVY = 0, Root = root }
         State.MenuSnow = S
     end
-    if S.Layer and S.Layer.Parent == body and S.FlakeLayer and S.FlakeLayer.Parent == gui
+    if S.Layer and S.Layer.Parent == gui and S.FlakeLayer and S.FlakeLayer.Parent == gui
         and S.Root == root and #(S.Columns or {}) == COLUMNS then
         return S
     end
     S.Root = root
-    buildSnowLayer(S, body, gui)
+    buildSnowLayer(S, gui)
     return S
 end
 
-local function updateCapVisual(col)
+local function syncCapLayer(S, root)
+    local absPos, absSize = root.AbsolutePosition, root.AbsoluteSize
+    if not absSize or absSize.X <= 0 or absSize.Y <= 0 then return nil, nil end
+    local layer = S.Layer
+    -- Mirror the menu root transform: both rotate around their own center.
+    layer.Position = UDim2.fromOffset(absPos.X + absSize.X * 0.5, absPos.Y + absSize.Y * 0.5)
+    layer.Size = UDim2.fromOffset(absSize.X, absSize.Y)
+    layer.Rotation = root.Rotation or 0
+    local sx = absSize.X / W
+    local sy = absSize.Y / H
+    return sx, sy
+end
+
+local function updateCapVisual(col, sx, sy)
     local h = col.H
     if h <= 0.08 then
         if col.Front.Visible then col.Front.Visible = false end
@@ -166,8 +185,10 @@ local function updateCapVisual(col)
     col.LastH = h
     if not col.Front.Visible then col.Front.Visible = true end
     if not col.Back.Visible then col.Back.Visible = true end
-    col.Front.Size = UDim2.fromOffset(CAP_FRONT_W, h)
-    col.Back.Size = UDim2.fromOffset(CAP_BACK_W, h + 2.2)
+    col.Front.Position = UDim2.fromOffset(col.X * sx, CAP_OVERLAP * sy)
+    col.Front.Size = UDim2.fromOffset(CAP_FRONT_W * sx, math.max(1, h * sy))
+    col.Back.Position = UDim2.fromOffset(col.X * sx, (CAP_OVERLAP + 1.8) * sy)
+    col.Back.Size = UDim2.fromOffset(CAP_BACK_W * sx, math.max(1, (h + 1.2) * sy))
 end
 
 local function stepSnowflakes(S, dt)
@@ -212,7 +233,7 @@ local function stepSnowflakes(S, dt)
         if f.Y > sh + 8 then
             f.Y = -8
             f.X = math.random(4, math.max(5, math.floor(sw - 4)))
-            f.Speed = 22 + math.random() * 52
+            f.Speed = 22 + math.random() * 58
             f.Drift = (math.random() - 0.5) * 18
         end
         if f.X < -10 then
@@ -231,16 +252,16 @@ local function stepSnow(dt)
     if not S then return end
     local root = State.MenuRoot
     local body = UIRefs.MenuBody
-    local capOpen = root ~= nil and root.Visible and body ~= nil and body.Visible
-    local menuOpen = capOpen and State.MenuOpen and not State.MenuIsland and not State.MenuCollapsed
+    local menuOpen = root ~= nil and root.Visible and body ~= nil and body.Visible
+        and State.MenuOpen and not State.MenuIsland and not State.MenuCollapsed
 
     if S.Layer and S.Layer.Parent then
-        if S.Layer.Visible ~= capOpen then S.Layer.Visible = capOpen end
+        if S.Layer.Visible ~= menuOpen then S.Layer.Visible = menuOpen end
     end
     if S.FlakeLayer and S.FlakeLayer.Parent then
         if S.FlakeLayer.Visible ~= menuOpen then S.FlakeLayer.Visible = menuOpen end
     end
-    if not menuOpen and not capOpen then
+    if not menuOpen then
         S.LastMouse = nil
         return
     end
@@ -248,11 +269,11 @@ local function stepSnow(dt)
     dt = math.clamp(tonumber(dt) or (1 / 60), 1 / 240, 0.1)
     local now = os.clock()
 
-    -- Full-screen snowfall: only while the menu is open.
-    if menuOpen then
-        stepSnowflakes(S, dt)
-    end
-    if not capOpen then
+    -- Dense snowfall across the whole screen.
+    stepSnowflakes(S, dt)
+
+    local sx, sy = syncCapLayer(S, root)
+    if not sx or not sy then
         S.LastMouse = nil
         return
     end
@@ -262,7 +283,7 @@ local function stepSnow(dt)
         S.Build = math.min(1, S.Build + dt / 11)
     end
 
-    -- Brush detection: pointer over the top edge of the menu shakes snow off.
+    -- Brush detection: pointer over the snow cap on the top edge shakes snow off.
     local brushing = false
     local localX = -999
     local brushSpeed = 0
@@ -284,7 +305,7 @@ local function stepSnow(dt)
         S.MouseVX += (vx - S.MouseVX) * blend
         S.MouseVY += (vy - S.MouseVY) * blend
         brushSpeed = math.sqrt(S.MouseVX * S.MouseVX + S.MouseVY * S.MouseVY)
-        if localX >= -10 and localX <= W + 10 and localY >= -8 and localY <= BRUSH_TOP then
+        if localX >= -10 and localX <= W + 10 and localY >= -BRUSH_TOP_ABOVE and localY <= BRUSH_TOP then
             brushing = true
         end
     else
@@ -293,12 +314,13 @@ local function stepSnow(dt)
 
     if brushing then
         local rate = 36 + math.min(brushSpeed, 900) * 0.25
+        local radiusLocal = BRUSH_RADIUS
         for i = 1, #S.Columns do
             local col = S.Columns[i]
             if col.H > 0.02 then
                 local dist = math.abs(col.X - localX)
-                if dist <= BRUSH_RADIUS then
-                    local falloff = 1 - dist / BRUSH_RADIUS
+                if dist <= radiusLocal then
+                    local falloff = 1 - dist / radiusLocal
                     falloff = falloff * falloff * (3 - 2 * falloff)
                     local take = math.min(col.H, rate * falloff * dt)
                     if take > 0 then
@@ -313,19 +335,24 @@ local function stepSnow(dt)
         while S.Budget >= 1 and spawned < 12 do
             S.Budget -= 1
             spawned += 1
-            local sx = math.clamp(localX + (math.random() - 0.5) * BRUSH_RADIUS * 1.7, 4, W - 4)
-            local sy = 1 + math.random() * 3
-            local vx = math.clamp(S.MouseVX * 0.4, -430, 430) + (math.random() - 0.5) * 130
-            local vy = -math.random(18, 115) + math.clamp(S.MouseVY * 0.16, -80, 80)
-            local size = 2.0 + math.random() * 3.6
+            local sxLocal = localX + (math.random() - 0.5) * radiusLocal * 1.7
+            local px = math.clamp(sxLocal * sx, 4 * sx, (W - 4) * sx)
+            local py = (CAP_OVERLAP - math.random(1, 9)) * sy
+            local vx = (math.clamp(S.MouseVX * 0.4, -430, 430) + (math.random() - 0.5) * 130) * sx
+            local vy = (-math.random(18, 115) + math.clamp(S.MouseVY * 0.16, -80, 80)) * sy
+            local size = (2.0 + math.random() * 3.6) * sx
             local color = DEBRIS_COLORS[math.random(#DEBRIS_COLORS)]
-            spawnDebris(S, sx, sy, vx, vy, size, 0.7 + math.random() * 0.8,
+            spawnDebris(S, px, py, vx, vy, size, 0.7 + math.random() * 0.8,
                 math.random() * 360, (math.random() - 0.5) * 520, color, 0.04 + math.random() * 0.2)
         end
         S.Budget = math.min(S.Budget, 8)
     end
 
     -- Regrow carved snow and animate the snow cap.
+    local scaleChanged = S.LastSX ~= sx or S.LastSY ~= sy
+    if scaleChanged then
+        S.LastSX, S.LastSY = sx, sy
+    end
     for i = 1, #S.Columns do
         local col = S.Columns[i]
         local target = col.Max * S.Build
@@ -335,21 +362,23 @@ local function stepSnow(dt)
             col.H = target
         end
         local wantVisible = col.H > 0.08
-        if math.abs(col.H - col.LastH) > 0.16 or wantVisible ~= col.Front.Visible then
-            updateCapVisual(col)
+        if scaleChanged or math.abs(col.H - col.LastH) > 0.16 or wantVisible ~= col.Front.Visible then
+            updateCapVisual(col, sx, sy)
         end
     end
 
-    -- Loose snow physics (gravity, drag, spin, fade).
+    -- Loose snow physics (gravity, drag, spin, fade) above the menu.
+    local maxY = (H + 20) * sy
+    local maxX = (W + 20) * sx
     for i = 1, #S.Debris do
         local d = S.Debris[i]
         if d.Active then
             d.Life -= dt
-            if d.Life <= 0 or d.Y > H + 18 or d.X < -20 or d.X > W + 20 then
+            if d.Life <= 0 or d.Y > maxY or d.X < -20 * sx or d.X > maxX then
                 d.Active = false
                 d.Frame.Visible = false
             else
-                d.VY += GRAVITY * dt
+                d.VY += GRAVITY * sy * dt
                 d.VX *= math.max(0, 1 - 0.35 * dt)
                 d.X += d.VX * dt
                 d.Y += d.VY * dt
