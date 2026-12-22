@@ -215,12 +215,15 @@ function Hooks.install()
         end
         local cache = State.HookCache
         local selfPositions = cache and cache.SelfPositions
+        local nearBody = false
         if selfPositions then
             -- Never redirect casts aimed straight at the local character: those
-            -- are camera occlusion/third-person probes, not shots.
+            -- are camera occlusion/third-person probes, not shots. At the same
+            -- time remember whether the cast starts at the weapon/character.
             for i = 1, #selfPositions do
                 local toSelf = selfPositions[i] - origin
                 local d = toSelf.Magnitude
+                if d <= 8 then nearBody = true end
                 if d > 0.1 and d < 55 and dot3(dirUnit, toSelf / d) > 0.9 then return false end
             end
         end
@@ -237,10 +240,14 @@ function Hooks.install()
         local nearSeat = seatPos ~= nil and (origin - seatPos).Magnitude <= 20 or false
         local camDist = (origin - camPos).Magnitude
         local nearCam = camDist <= 10
-        -- Never redirect raycasts that do not originate at a real weapon or
-        -- camera position. Otherwise NPC/camera/world probes aimed near the
+        -- Never redirect raycasts that do not originate at a real weapon, body
+        -- or camera position. Otherwise NPC/camera/world probes aimed near the
         -- target while LMB is held were hijacked and made the view drift.
-        if not (nearCam or nearHandle or nearSeat) then return false end
+        -- Hip-fire (without aiming down sights) uses the normal third-person
+        -- camera up to 18+ studs behind the character, while the shot raycast
+        -- starts at the shoulder/weapon near the body; accepting only nearCam
+        -- made No Spread and Silent Aim work only while zoomed/ADS.
+        if not (nearCam or nearBody or nearHandle or nearSeat) then return false end
         -- A silent-aim shot ray whose original trajectory already points toward
         -- the target is accepted from any plausible weapon origin.
         if atTarget then return true end
