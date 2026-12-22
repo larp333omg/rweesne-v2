@@ -22,10 +22,33 @@ local function getPlayerMouse()
     return State.Mouse
 end
 
+local function hudLayerAlive()
+    local layers = State.Layers
+    local hud = State.Hud
+    local hudLayer = layers and layers.HUD
+    return hud and hud.Built and hudLayer and hudLayer.Parent ~= nil
+        and hud.FovRing ~= nil and hud.FovRing.Parent == hudLayer
+        and hud.FovStroke ~= nil and hud.FovStroke.Parent == hud.FovRing
+        and hud.Crosshair ~= nil and hud.Crosshair.Parent == hudLayer
+        and hud.Info ~= nil and hud.Info.Parent == hudLayer
+end
+
 function Aim.initHud()
     local overlay = Util.ensureOverlay()
-    if State.Hud.Built and State.Hud.Crosshair and State.Hud.Crosshair.Parent then return end
+    if hudLayerAlive() then return end
+    -- The previous overlay may have been recreated/destroyed (e.g. PlayerGui
+    -- cleanup on respawn). Destroy stale HUD frames from the old layer and
+    -- rebuild on the current State.Layers so the FOV ring never stays attached
+    -- to a dead ScreenGui.
+    local oldHud = State.Hud
+    if oldHud then
+        for _, key in ipairs({ "FovRing", "Crosshair", "Info" }) do
+            local inst = oldHud[key]
+            if inst and inst.Parent then pcall(function() inst:Destroy() end) end
+        end
+    end
     local layers = State.Layers
+    if not layers or not layers.HUD then return end
     local fov = new("Frame", {
         Name = "FovRing", BackgroundTransparency = 1, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(360, 360), Visible = false, ZIndex = 2, Parent = layers.HUD,
@@ -764,14 +787,22 @@ end
 
 local function updateCrosshairHud(cam, center, hasTarget)
     local hud = State.Hud
-    if not hud or not hud.Built then return end
+    if not hud or not hud.Built or not hud.FovRing or not hud.FovRing.Parent then
+        Aim.initHud()
+        hud = State.Hud
+        if not hud or not hud.Built or not hud.FovRing or not hud.FovRing.Parent then return end
+    end
     local aim = Config.Aim
     local rage = Config.Rage
     local hide = State.MenuOpen or Util.isTyping()
     local any = (aim.Enabled or aim.Silent or rage.Trigger or rage.AutoFire)
     local fovOn = aim.ShowFov and (aim.Enabled or aim.Silent or rage.AutoFire) and not hide
+    -- Always assign visibility instead of relying on a cached flag: another
+    -- overlay rebuild or hidden frame must never leave the ring stuck invisible.
     if hud.LastFovOn ~= fovOn then
         hud.LastFovOn = fovOn
+    end
+    if hud.FovRing.Visible ~= fovOn then
         hud.FovRing.Visible = fovOn
     end
     if fovOn then
@@ -796,6 +827,8 @@ local function updateCrosshairHud(cam, center, hasTarget)
     local crossOn = aim.Crosshair and not hide
     if hud.LastCrossOn ~= crossOn then
         hud.LastCrossOn = crossOn
+    end
+    if hud.Crosshair.Visible ~= crossOn then
         hud.Crosshair.Visible = crossOn
     end
     if crossOn then
@@ -868,7 +901,10 @@ function Aim.update(dt)
     Aim.initHud()
     local cam = workspace.CurrentCamera
     local hud = State.Hud
-    local viewport = (cam and cam.ViewportSize) or Vector2.new(1920, 1080)
+    local viewport = cam and cam.ViewportSize
+    if not viewport or viewport.X <= 0 or viewport.Y <= 0 then
+        viewport = Vector2.new(1920, 1080)
+    end
     local center = Vector2.new(viewport.X * 0.5, viewport.Y * 0.5)
     -- Airborne flag: used by the visibility raycast to stay permissive while the
     -- local character is jumping (camera/character offsets change every frame).

@@ -49,6 +49,7 @@ MODULES = [
     "ui/22_sounds_notifications.lua",
     "ui/23_menu_shell.lua",
     "ui/24_menu_build.lua",
+    "ui/24_menu_snow.lua",
     "ui/25_controls.lua",
     "ui/26_pages.lua",
     "app/27_input.lua",

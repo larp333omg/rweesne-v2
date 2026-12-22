@@ -80,6 +80,11 @@ local function onGlobalInputBegan(input, processed)
                 if State.PlaySound then pcall(State.PlaySound, "toggle") end
                 if UIRefs.refreshChrome then pcall(UIRefs.refreshChrome) end
             end
+        elseif input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            -- Clicking away while waiting for a key must cancel capture mode,
+            -- otherwise State.CaptureKey stays set and Util.isTyping() blocks
+            -- the FOV ring / aim logic forever.
+            UIRefs.cancelKeyCapture()
         end
         return
     end

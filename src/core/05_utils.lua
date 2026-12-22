@@ -81,6 +81,8 @@ function Util.isTyping()
     if State.CaptureKey then return true end
     local ok, box = pcall(function() return UserInputService:GetFocusedTextBox() end)
     if ok then return box ~= nil end
+    -- FocusCount is only a fallback: a leaked counter must not permanently
+    -- suppress HUD/FOV and aim logic.
     return (State.FocusCount or 0) > 0
 end
 
