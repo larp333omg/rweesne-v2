@@ -60,6 +60,7 @@ local CONFIG_SCHEMA = {
     { path = "Rage.CarFlyKey", key = true },
 
     { path = "Camera.Freecam" }, { path = "Camera.FreecamSpeed", min = 10, max = 400, step = 5 },
+    { path = "Camera.FreecamKey", key = true },
     { path = "Camera.Aspect43" },
 
     { path = "Hit.Sound" }, { path = "Hit.Effect" },

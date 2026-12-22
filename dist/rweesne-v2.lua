@@ -214,6 +214,7 @@ local function defaultConfig()
         Camera = {
             Freecam = false,
             FreecamSpeed = 60,
+            FreecamKey = Enum.KeyCode.F,
             Aspect43 = false,
         },
         Hit = {
@@ -312,7 +313,7 @@ local STRINGS = {
         ["label.arrest"] = "Auto arrest", ["label.arrestradius"] = "Auto arrest radius",
         ["label.loot"] = "Auto loot", ["label.lootradius"] = "Auto loot radius",
         ["label.carfly"] = "Car fly", ["label.carflyspeed"] = "Car fly speed", ["label.carflykey"] = "Car fly key",
-        ["label.freecam"] = "Freecam", ["label.freecamspeed"] = "Freecam speed", ["label.aspect43"] = "4:3 aspect ratio",
+        ["label.freecam"] = "Freecam", ["label.freecamspeed"] = "Freecam speed", ["label.freecamkey"] = "Freecam key", ["label.aspect43"] = "4:3 aspect ratio",
         ["label.hitsound"] = "Hit sound", ["label.hiteffect"] = "Hit effect",
         ["label.language"] = "Language", ["label.theme"] = "Theme", ["label.menukey"] = "Menu key",
         ["label.indicator"] = "Indicator", ["label.notifications"] = "Notifications", ["label.sounds"] = "Sounds",
@@ -376,7 +377,7 @@ local STRINGS = {
         ["label.arrest"] = "Auto arrest", ["label.arrestradius"] = "Радиус Auto arrest",
         ["label.loot"] = "Auto loot", ["label.lootradius"] = "Радиус Auto loot",
         ["label.carfly"] = "Car fly", ["label.carflyspeed"] = "Скорость Car fly", ["label.carflykey"] = "Клавиша Car fly",
-        ["label.freecam"] = "Freecam", ["label.freecamspeed"] = "Скорость Freecam", ["label.aspect43"] = "Формат 4:3",
+        ["label.freecam"] = "Freecam", ["label.freecamspeed"] = "Скорость Freecam", ["label.freecamkey"] = "Клавиша Freecam", ["label.aspect43"] = "Формат 4:3",
         ["label.hitsound"] = "Звук попадания", ["label.hiteffect"] = "Эффект попадания",
         ["label.language"] = "Язык", ["label.theme"] = "Тема", ["label.menukey"] = "Клавиша меню",
         ["label.indicator"] = "Индикатор", ["label.notifications"] = "Уведомления", ["label.sounds"] = "Звуки",
@@ -801,6 +802,7 @@ local CONFIG_SCHEMA = {
     { path = "Rage.CarFlyKey", key = true },
 
     { path = "Camera.Freecam" }, { path = "Camera.FreecamSpeed", min = 10, max = 400, step = 5 },
+    { path = "Camera.FreecamKey", key = true },
     { path = "Camera.Aspect43" },
 
     { path = "Hit.Sound" }, { path = "Hit.Effect" },
@@ -3641,15 +3643,12 @@ function Aim.update(dt)
         if hookLocalChar then hookExcludes[#hookExcludes + 1] = hookLocalChar end
         local hookLocalVeh = localVehicleModel(hookLocalChar)
         if hookLocalVeh and hookLocalVeh ~= hookLocalChar then hookExcludes[#hookExcludes + 1] = hookLocalVeh end
-        -- All known vehicle parts are excluded from redirected shot rays while
-        -- silent aim is active, so bullets pass through cars instead of
-        -- stopping on the bodywork.
-        if Config.Aim.Silent or Config.Rage.AutoFire or Config.Rage.Trigger then
-            local vehParts = State.VehicleExcludes
-            if vehParts then
-                for i = 1, #vehParts do hookExcludes[#hookExcludes + 1] = vehParts[i] end
-            end
-        end
+        -- Do NOT exclude target vehicles from redirected shot rays. RobRush's
+        -- CombatClient detects car hits via CarHit.carOf(instance) and runs
+        -- CarHit.cast to validate/penetrate the vehicle (occupant check or
+        -- through-car recast). Excluding every car made our redirected ray skip
+        -- the car and report a direct body hit with no CarHit metadata, which
+        -- the server rejected for players sitting in vehicles.
     end
     if State.MenuOpen or State.TypingCached then
         State.Target, State.TargetPart, State.TargetPos, State.TargetDist, State.TargetScreenDist, State.TargetSeated = nil, nil, nil, nil, nil, nil
@@ -3691,21 +3690,10 @@ function Aim.update(dt)
         end
         Aim.setSilentTarget(part, pos)
         if State.HitFeedback then pcall(State.HitFeedback.noteTarget, entry) end
-        -- Precompute extra raycast excludes outside the metamethod hook so the
-        -- hook itself never has to call Instance methods.
-        if State.TargetSeated and State.TargetVehicle then
-            local vehicle, targetModel = State.TargetVehicle, entry.Model
-            if State.HookTargetVeh ~= vehicle or State.HookTargetModel ~= targetModel or State.HookTargetPart ~= part then
-                State.HookTargetVeh, State.HookTargetModel, State.HookTargetPart = vehicle, targetModel, part
-                local list = {}
-                pcall(collectTargetVehicleExcludes, list, vehicle, part, targetModel)
-                State.HookTargetExcludes = list
-            end
-            local extra = State.HookTargetExcludes
-            if extra then
-                for i = 1, #extra do hookExcludes[#hookExcludes + 1] = extra[i] end
-            end
-        elseif State.HookTargetExcludes then
+        -- Target vehicles are intentionally not excluded: the game's own
+        -- CarHit module must see the car body hit so it can resolve occupants
+        -- and through-car shots (see comment above hookExcludes).
+        if State.HookTargetExcludes then
             State.HookTargetVeh, State.HookTargetModel, State.HookTargetPart, State.HookTargetExcludes = nil, nil, nil, nil
         end
         updateHighlight(entry)
@@ -3918,6 +3906,27 @@ function Hooks.install()
         if type(ignore) ~= "table" then return ignore end
         return hookFilterList(ignore)
     end
+    -- RobRush's CarHit.cast runs an Include-filter raycast against the
+    -- occupant's non-root parts after the primary ray hits a vehicle. That ray
+    -- is short (ends at the car hull, often < 64 studs) and starts at the car
+    -- entry point, so the normal shot-origin checks reject it. While silent aim
+    -- is firing, redirect any Include raycast whose filter list contains our
+    -- silent target part straight to SilentPos so seated targets are resolved as
+    -- "person" hits through the game's own vehicle penetration logic.
+    local function hookOccupantRay(params)
+        if not State.SilentPartValid or not State.SilentPos then return false end
+        local part = State.SilentPart
+        if not part or not part.Parent then return false end
+        if typeof(params) ~= "RaycastParams" then return false end
+        local okMode, mode = pcall(function() return params.FilterType end)
+        if not okMode or mode ~= Enum.RaycastFilterType.Include then return false end
+        local okGet, list = pcall(function() return params.FilterDescendantsInstances end)
+        if not okGet or type(list) ~= "table" then return false end
+        for i = 1, #list do
+            if list[i] == part then return true end
+        end
+        return false
+    end
     -- Only redirect rays that genuinely look like weapon shots. Camera-collision
     -- probes, movement rays, vehicle probes and interaction casts must never be
     -- hijacked: feeding them a shot direction makes the game camera drift/fly.
@@ -4020,7 +4029,11 @@ function Hooks.install()
                 if typeof(first) ~= "Vector3" then return nil end
                 if method == "Raycast" then
                     local direction, params = args[2], args[3]
-                    if typeof(direction) ~= "Vector3" or not hookShotOrigin(first, direction, silent) then return nil end
+                    if typeof(direction) ~= "Vector3" then return nil end
+                    if silent and hookOccupantRay(params) then
+                        return table.pack(first, State.SilentPos - first, params)
+                    end
+                    if not hookShotOrigin(first, direction, silent) then return nil end
                     if silent then
                         return table.pack(first, State.SilentPos - first, hookRedirectParams(params))
                     end
@@ -4746,13 +4759,17 @@ function Combat.stepAimlock(dt)
     if not State.Alive then return end
     if State.Freecam and State.Freecam.Active then return end
     local aim = Config.Aim
-    -- Silent aim redirects shots without touching the camera. Moving the camera
-    -- here while Silent is enabled made the view slide/run away toward targets.
-    if not aim.Enabled or aim.Silent or not State.Target then return end
+    -- Aimlock follows the selected target whenever Aim.Enabled is on, even if
+    -- Silent is also enabled (Silent redirects the shots; the camera lock is
+    -- independent). Previously the aim.Silent early-return made Aimlock look
+    -- completely broken whenever Silent stayed enabled.
+    if not aim.Enabled or not State.Target then return end
     local target = State.Target
     local targetPart = State.TargetPart
     if not target.Model or not target.Model.Parent or not target.Model:IsDescendantOf(workspace) then return end
-    if not targetPart or not targetPart.Parent or not targetPart:IsDescendantOf(target.Model) then return end
+    local partValid = targetPart and targetPart.Parent
+        and (targetPart:IsDescendantOf(target.Model) or targetPart == target.Root or targetPart == target.SeatPart)
+    if not partValid then return end
     local hum = target.Humanoid or target.Model:FindFirstChildOfClass("Humanoid")
     if hum and hum.Health <= 0 then return end
     local cam = workspace.CurrentCamera
@@ -9451,7 +9468,7 @@ local FIELD_LABELS = {
     ["Rage.Speed"] = "label.speed", ["Rage.SpeedValue"] = "label.speedvalue", ["Rage.AutoArrest"] = "label.arrest",
     ["Rage.AutoArrestRadius"] = "label.arrestradius", ["Rage.AutoLoot"] = "label.loot", ["Rage.AutoLootRadius"] = "label.lootradius",
     ["Rage.CarFly"] = "label.carfly", ["Rage.CarFlySpeed"] = "label.carflyspeed", ["Rage.CarFlyKey"] = "label.carflykey",
-    ["Camera.Freecam"] = "label.freecam", ["Camera.FreecamSpeed"] = "label.freecamspeed", ["Camera.Aspect43"] = "label.aspect43",
+    ["Camera.Freecam"] = "label.freecam", ["Camera.FreecamSpeed"] = "label.freecamspeed", ["Camera.FreecamKey"] = "label.freecamkey", ["Camera.Aspect43"] = "label.aspect43",
     ["Hit.Sound"] = "label.hitsound", ["Hit.Effect"] = "label.hiteffect",
     ["Alerts.Police"] = "label.alertpolice", ["Alerts.Criminals"] = "label.alertcriminals", ["Alerts.Distance"] = "label.alertdist",
 }
@@ -10194,7 +10211,7 @@ local PAGE_DEFS = {
             { key = "sec.aim", paths = { "Aim.Enabled", "Aim.Silent", "Aim.VisibleCheck", "Aim.Part", "Aim.Priority", "Aim.Prediction", "Aim.PredictionTime", "Aim.NoKnockout", "Aim.HighlightTarget", "Aim.Fov", "Aim.Smoothness", "Aim.MaxDistance", "Aim.TargetColor" } },
             { key = "sec.targets", paths = { "Aim.Police", "Aim.Criminals", "Aim.Peaceful" } },
             { key = "sec.hud", paths = { "Aim.ShowFov", "Aim.ShowMeters", "Aim.Crosshair", "Aim.CrosshairStyle", "Aim.CrosshairColor" } },
-            { key = "sec.camera", paths = { "Camera.Freecam", "Camera.FreecamSpeed", "Camera.Aspect43" } },
+            { key = "sec.camera", paths = { "Camera.Freecam", "Camera.FreecamKey", "Camera.FreecamSpeed", "Camera.Aspect43" } },
             { key = "sec.hit", paths = { "Hit.Sound", "Hit.Effect" } },
         },
     },
@@ -10629,6 +10646,7 @@ local function featureToggleFromKey(path, titleKey)
     local newVal = not (Util.getPath(path) == true)
     Util.commitConfig(path, newVal)
     if path == "Rage.CarFly" and not newVal and State.CarFlyCleanup then pcall(State.CarFlyCleanup) end
+    if path == "Camera.Freecam" and not newVal and State.Freecam and State.Freecam.stop then pcall(State.Freecam.stop) end
     if State.PlaySound then pcall(State.PlaySound, "toggle") end
     if State.Notify then pcall(State.Notify, Locale.t(titleKey), Locale.t(newVal and "status.on" or "status.off"), newVal and "success" or "info", 1.6) end
 end
@@ -10691,6 +10709,8 @@ local function onGlobalInputBegan(input, processed)
             featureToggleFromKey("Rage.CarFly", "label.carfly")
         elseif input.KeyCode == Config.Rage.AutoFireKey then
             featureToggleFromKey("Rage.AutoFire", "label.autofire")
+        elseif Config.Camera and input.KeyCode == Config.Camera.FreecamKey then
+            featureToggleFromKey("Camera.Freecam", "label.freecam")
         end
     elseif input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
         if not State.MenuOpen and State.WindowDrag == nil and (input.UserInputType == Enum.UserInputType.Touch or not processed) then

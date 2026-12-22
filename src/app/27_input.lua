@@ -28,6 +28,7 @@ local function featureToggleFromKey(path, titleKey)
     local newVal = not (Util.getPath(path) == true)
     Util.commitConfig(path, newVal)
     if path == "Rage.CarFly" and not newVal and State.CarFlyCleanup then pcall(State.CarFlyCleanup) end
+    if path == "Camera.Freecam" and not newVal and State.Freecam and State.Freecam.stop then pcall(State.Freecam.stop) end
     if State.PlaySound then pcall(State.PlaySound, "toggle") end
     if State.Notify then pcall(State.Notify, Locale.t(titleKey), Locale.t(newVal and "status.on" or "status.off"), newVal and "success" or "info", 1.6) end
 end
@@ -90,6 +91,8 @@ local function onGlobalInputBegan(input, processed)
             featureToggleFromKey("Rage.CarFly", "label.carfly")
         elseif input.KeyCode == Config.Rage.AutoFireKey then
             featureToggleFromKey("Rage.AutoFire", "label.autofire")
+        elseif Config.Camera and input.KeyCode == Config.Camera.FreecamKey then
+            featureToggleFromKey("Camera.Freecam", "label.freecam")
         end
     elseif input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
         if not State.MenuOpen and State.WindowDrag == nil and (input.UserInputType == Enum.UserInputType.Touch or not processed) then

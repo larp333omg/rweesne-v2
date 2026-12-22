@@ -855,7 +855,7 @@ local FIELD_LABELS = {
     ["Rage.Speed"] = "label.speed", ["Rage.SpeedValue"] = "label.speedvalue", ["Rage.AutoArrest"] = "label.arrest",
     ["Rage.AutoArrestRadius"] = "label.arrestradius", ["Rage.AutoLoot"] = "label.loot", ["Rage.AutoLootRadius"] = "label.lootradius",
     ["Rage.CarFly"] = "label.carfly", ["Rage.CarFlySpeed"] = "label.carflyspeed", ["Rage.CarFlyKey"] = "label.carflykey",
-    ["Camera.Freecam"] = "label.freecam", ["Camera.FreecamSpeed"] = "label.freecamspeed", ["Camera.Aspect43"] = "label.aspect43",
+    ["Camera.Freecam"] = "label.freecam", ["Camera.FreecamSpeed"] = "label.freecamspeed", ["Camera.FreecamKey"] = "label.freecamkey", ["Camera.Aspect43"] = "label.aspect43",
     ["Hit.Sound"] = "label.hitsound", ["Hit.Effect"] = "label.hiteffect",
     ["Alerts.Police"] = "label.alertpolice", ["Alerts.Criminals"] = "label.alertcriminals", ["Alerts.Distance"] = "label.alertdist",
 }

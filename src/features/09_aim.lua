@@ -899,15 +899,12 @@ function Aim.update(dt)
         if hookLocalChar then hookExcludes[#hookExcludes + 1] = hookLocalChar end
         local hookLocalVeh = localVehicleModel(hookLocalChar)
         if hookLocalVeh and hookLocalVeh ~= hookLocalChar then hookExcludes[#hookExcludes + 1] = hookLocalVeh end
-        -- All known vehicle parts are excluded from redirected shot rays while
-        -- silent aim is active, so bullets pass through cars instead of
-        -- stopping on the bodywork.
-        if Config.Aim.Silent or Config.Rage.AutoFire or Config.Rage.Trigger then
-            local vehParts = State.VehicleExcludes
-            if vehParts then
-                for i = 1, #vehParts do hookExcludes[#hookExcludes + 1] = vehParts[i] end
-            end
-        end
+        -- Do NOT exclude target vehicles from redirected shot rays. RobRush's
+        -- CombatClient detects car hits via CarHit.carOf(instance) and runs
+        -- CarHit.cast to validate/penetrate the vehicle (occupant check or
+        -- through-car recast). Excluding every car made our redirected ray skip
+        -- the car and report a direct body hit with no CarHit metadata, which
+        -- the server rejected for players sitting in vehicles.
     end
     if State.MenuOpen or State.TypingCached then
         State.Target, State.TargetPart, State.TargetPos, State.TargetDist, State.TargetScreenDist, State.TargetSeated = nil, nil, nil, nil, nil, nil
@@ -949,21 +946,10 @@ function Aim.update(dt)
         end
         Aim.setSilentTarget(part, pos)
         if State.HitFeedback then pcall(State.HitFeedback.noteTarget, entry) end
-        -- Precompute extra raycast excludes outside the metamethod hook so the
-        -- hook itself never has to call Instance methods.
-        if State.TargetSeated and State.TargetVehicle then
-            local vehicle, targetModel = State.TargetVehicle, entry.Model
-            if State.HookTargetVeh ~= vehicle or State.HookTargetModel ~= targetModel or State.HookTargetPart ~= part then
-                State.HookTargetVeh, State.HookTargetModel, State.HookTargetPart = vehicle, targetModel, part
-                local list = {}
-                pcall(collectTargetVehicleExcludes, list, vehicle, part, targetModel)
-                State.HookTargetExcludes = list
-            end
-            local extra = State.HookTargetExcludes
-            if extra then
-                for i = 1, #extra do hookExcludes[#hookExcludes + 1] = extra[i] end
-            end
-        elseif State.HookTargetExcludes then
+        -- Target vehicles are intentionally not excluded: the game's own
+        -- CarHit module must see the car body hit so it can resolve occupants
+        -- and through-car shots (see comment above hookExcludes).
+        if State.HookTargetExcludes then
             State.HookTargetVeh, State.HookTargetModel, State.HookTargetPart, State.HookTargetExcludes = nil, nil, nil, nil
         end
         updateHighlight(entry)

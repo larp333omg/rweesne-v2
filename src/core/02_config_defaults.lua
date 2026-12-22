@@ -104,6 +104,7 @@ local function defaultConfig()
         Camera = {
             Freecam = false,
             FreecamSpeed = 60,
+            FreecamKey = Enum.KeyCode.F,
             Aspect43 = false,
         },
         Hit = {

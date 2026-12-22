@@ -192,6 +192,27 @@ function Hooks.install()
         if type(ignore) ~= "table" then return ignore end
         return hookFilterList(ignore)
     end
+    -- RobRush's CarHit.cast runs an Include-filter raycast against the
+    -- occupant's non-root parts after the primary ray hits a vehicle. That ray
+    -- is short (ends at the car hull, often < 64 studs) and starts at the car
+    -- entry point, so the normal shot-origin checks reject it. While silent aim
+    -- is firing, redirect any Include raycast whose filter list contains our
+    -- silent target part straight to SilentPos so seated targets are resolved as
+    -- "person" hits through the game's own vehicle penetration logic.
+    local function hookOccupantRay(params)
+        if not State.SilentPartValid or not State.SilentPos then return false end
+        local part = State.SilentPart
+        if not part or not part.Parent then return false end
+        if typeof(params) ~= "RaycastParams" then return false end
+        local okMode, mode = pcall(function() return params.FilterType end)
+        if not okMode or mode ~= Enum.RaycastFilterType.Include then return false end
+        local okGet, list = pcall(function() return params.FilterDescendantsInstances end)
+        if not okGet or type(list) ~= "table" then return false end
+        for i = 1, #list do
+            if list[i] == part then return true end
+        end
+        return false
+    end
     -- Only redirect rays that genuinely look like weapon shots. Camera-collision
     -- probes, movement rays, vehicle probes and interaction casts must never be
     -- hijacked: feeding them a shot direction makes the game camera drift/fly.
@@ -294,7 +315,11 @@ function Hooks.install()
                 if typeof(first) ~= "Vector3" then return nil end
                 if method == "Raycast" then
                     local direction, params = args[2], args[3]
-                    if typeof(direction) ~= "Vector3" or not hookShotOrigin(first, direction, silent) then return nil end
+                    if typeof(direction) ~= "Vector3" then return nil end
+                    if silent and hookOccupantRay(params) then
+                        return table.pack(first, State.SilentPos - first, params)
+                    end
+                    if not hookShotOrigin(first, direction, silent) then return nil end
                     if silent then
                         return table.pack(first, State.SilentPos - first, hookRedirectParams(params))
                     end
@@ -1020,13 +1045,17 @@ function Combat.stepAimlock(dt)
     if not State.Alive then return end
     if State.Freecam and State.Freecam.Active then return end
     local aim = Config.Aim
-    -- Silent aim redirects shots without touching the camera. Moving the camera
-    -- here while Silent is enabled made the view slide/run away toward targets.
-    if not aim.Enabled or aim.Silent or not State.Target then return end
+    -- Aimlock follows the selected target whenever Aim.Enabled is on, even if
+    -- Silent is also enabled (Silent redirects the shots; the camera lock is
+    -- independent). Previously the aim.Silent early-return made Aimlock look
+    -- completely broken whenever Silent stayed enabled.
+    if not aim.Enabled or not State.Target then return end
     local target = State.Target
     local targetPart = State.TargetPart
     if not target.Model or not target.Model.Parent or not target.Model:IsDescendantOf(workspace) then return end
-    if not targetPart or not targetPart.Parent or not targetPart:IsDescendantOf(target.Model) then return end
+    local partValid = targetPart and targetPart.Parent
+        and (targetPart:IsDescendantOf(target.Model) or targetPart == target.Root or targetPart == target.SeatPart)
+    if not partValid then return end
     local hum = target.Humanoid or target.Model:FindFirstChildOfClass("Humanoid")
     if hum and hum.Health <= 0 then return end
     local cam = workspace.CurrentCamera
