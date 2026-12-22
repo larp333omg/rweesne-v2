@@ -1,6 +1,6 @@
 -- ============================================================================
 -- MODULE: features/08_cash_esp.lua
--- Level-3 Bank Cash ESP: подсветка, иконка купюры и таймер респавна.
+-- Level-3 Bank Cash ESP: маркер, сумма наличных и таймер респавна + RGB-контур хитбокса.
 -- ============================================================================
 local CashESP = (function()
 local Workspace = workspace
@@ -19,9 +19,12 @@ local RED_GRADIENT = ColorSequence.new({
     ColorSequenceKeypoint.new(1, Color3.fromRGB(200, 0, 50))
 })
 
+local RGB_SPEED = 0.35
+
 local CashESP = {
     Active = false,
     Folder = nil,
+    NextRgbUpdate = 0,
 }
 State.CashESP = CashESP
 
@@ -48,6 +51,20 @@ local function findInteract()
     return lootyMap:FindFirstChild("RRInteract")
 end
 
+local function findHitbox(obj)
+    local hitbox = obj:FindFirstChild("Hitbox")
+    if not hitbox then hitbox = obj:FindFirstChild("Hitbox", true) end
+    if hitbox and (hitbox:IsA("BasePart") or hitbox:IsA("Model")) then
+        return hitbox
+    end
+    return obj
+end
+
+local function rgbColor(now, offset)
+    local hue = (now * RGB_SPEED + (offset or 0)) % 1
+    return Color3.fromHSV(hue, 1, 1)
+end
+
 local function addESP(obj, espFolder, gen)
     if not CashESP.Active or gen ~= generation or not State.Alive then return end
     if not obj or not obj.Parent then return end
@@ -61,11 +78,18 @@ local function addESP(obj, espFolder, gen)
 
     if not espFolder or not espFolder.Parent then return end
 
+    local hitbox = findHitbox(obj)
+    local baseColor = rgbColor(os.clock(), 0)
+
+    -- RGB hitbox contour only: the green money chams/fill are intentionally
+    -- removed (FillTransparency = 1), while the outline cycles through RGB.
     local highlight = Instance.new("Highlight")
-    highlight.Adornee = obj
-    highlight.FillColor = Color3.fromRGB(0, 255, 0)
-    highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
-    highlight.FillTransparency = 0.45
+    highlight.Name = "CashHitboxOutline"
+    highlight.Adornee = hitbox
+    highlight.FillColor = Color3.fromRGB(0, 0, 0)
+    highlight.FillTransparency = 1
+    highlight.OutlineColor = baseColor
+    highlight.OutlineTransparency = 0
     highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
     highlight.Parent = espFolder
 
@@ -77,7 +101,6 @@ local function addESP(obj, espFolder, gen)
     billboard.AlwaysOnTop = true
     billboard.Parent = espFolder
 
-    -- Текст над купюрой
     local label = Instance.new("TextLabel")
     label.Name = "CashText"
     label.Size = UDim2.new(1, 0, 0, 28)
@@ -91,7 +114,6 @@ local function addESP(obj, espFolder, gen)
     label.Font = Enum.Font.GothamBold
     label.Parent = billboard
 
-    -- Купюра строго под текстом
     local moneyIcon = Instance.new("ImageLabel")
     moneyIcon.Name = "MoneyIcon"
     moneyIcon.Size = UDim2.fromOffset(50, 35)
@@ -120,7 +142,15 @@ local function addESP(obj, espFolder, gen)
         {Offset = Vector2.new(-1, 0)}
     )
     tween:Play()
-    tracked[obj] = tween
+
+    local record = {
+        Highlight = highlight,
+        Billboard = billboard,
+        Label = label,
+        Gradient = gradient,
+        Tween = tween,
+    }
+    tracked[obj] = record
 
     task.spawn(function()
         while CashESP.Active and gen == generation and obj.Parent do
@@ -143,7 +173,7 @@ local function addESP(obj, espFolder, gen)
         end
 
         pcall(function() tween:Cancel() end)
-        if gen == generation and tracked[obj] == tween then
+        if gen == generation and tracked[obj] == record then
             tracked[obj] = nil
         end
         if not obj.Parent then
@@ -189,8 +219,12 @@ function CashESP.stop()
         interactConnRecord = nil
         pcall(function() rec.Conn:Disconnect() end)
     end
-    for obj, tween in pairs(tracked) do
-        if typeof(tween) == "Instance" then pcall(function() tween:Cancel() end) end
+    for obj, record in pairs(tracked) do
+        if type(record) == "table" then
+            if record.Tween then pcall(function() record.Tween:Cancel() end) end
+        elseif typeof(record) == "Instance" then
+            pcall(function() record:Cancel() end)
+        end
         tracked[obj] = nil
     end
     tracked = {}
@@ -248,6 +282,18 @@ function CashESP.update()
         if not CashESP.Active then CashESP.start() end
     elseif CashESP.Active then
         CashESP.stop()
+    end
+    if not CashESP.Active then return end
+    local now = os.clock()
+    if now < (CashESP.NextRgbUpdate or 0) then return end
+    -- Smooth RGB cycle at ~30 updates/sec on the hitbox Highlight outline.
+    CashESP.NextRgbUpdate = now + 0.03
+    local color = rgbColor(now, 0)
+    for _, record in pairs(tracked) do
+        if type(record) == "table" then
+            local hl = record.Highlight
+            if hl and hl.Parent then pcall(function() hl.OutlineColor = color end) end
+        end
     end
 end
 

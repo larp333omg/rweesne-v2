@@ -3,6 +3,7 @@
 -- Инициализация интерфейса и запуск скрипта.
 -- ============================================================================
 (function()
+print("RWEESNE_AGENT_STARTED")
 local function initScript()
     UIRefs.buildMenu()
     UIRefs.buildPages()

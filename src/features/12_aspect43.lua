@@ -17,6 +17,12 @@ function State.Aspect43.clear()
 end
 function State.Aspect43.update()
     local a = State.Aspect43
+    -- Manual FOV override owns cam.FieldOfView while enabled; stand down so
+    -- the two modifiers never fight over the camera.
+    if Config.Camera and Config.Camera.FovEnabled == true then
+        if a.Active then State.Aspect43.clear() end
+        return
+    end
     if not (Config.Camera and Config.Camera.Aspect43 == true) then
         if a.Active then State.Aspect43.clear() end
         return

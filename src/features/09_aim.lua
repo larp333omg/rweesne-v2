@@ -202,15 +202,34 @@ function Aim.getVehicleInfo(entry)
     return seated, seat, vehicle
 end
 
-local AIM_HEAD = { "Head" }
-local AIM_BODY = { "UpperTorso", "Torso", "HumanoidRootPart", "LowerTorso", "Head" }
-local AIM_LEGS = { "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot", "Left Leg", "Right Leg", "LowerTorso", "Torso", "HumanoidRootPart" }
-local AIM_CLOSEST = { "Head", "UpperTorso", "Torso", "LowerTorso", "HumanoidRootPart", "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot" }
+-- Rob Rush characters expose real hitboxes (Hitbox_Chest / Hitbox_Belly /
+-- Hitbox_Legs / RRHitHead) in addition to classic R6/R15 limb names. Prefer
+-- the game hitboxes so Silent Aim targets an occupant part that CarHit.cast
+-- actually tests (it skips HumanoidRootPart and targets the occupant's other
+-- BaseParts).
+local AIM_HEAD = { "RRHitHead", "Head", "Hitbox_Chest" }
+local AIM_BODY = { "Hitbox_Chest", "UpperTorso", "Torso", "Hitbox_Belly", "LowerTorso", "RootPart", "HumanoidRootPart", "Head", "RRHitHead" }
+local AIM_LEGS = { "Hitbox_Legs", "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot", "Left Leg", "Right Leg", "Hitbox_Belly", "Hitbox_Chest" }
+local AIM_CLOSEST = { "Hitbox_Chest", "RRHitHead", "Head", "Hitbox_Belly", "Hitbox_Legs", "RootPart", "UpperTorso", "Torso", "LowerTorso", "HumanoidRootPart", "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot" }
 
 local function characterPart(model, name)
     if not model then return nil end
     local p = model:FindFirstChild(name)
     if p and p:IsA("BasePart") then return p end
+    return nil
+end
+
+-- Best fallback occupant part (never the seat and never HumanoidRootPart,
+-- because CarHit's occupant raycast explicitly omits HumanoidRootPart).
+local function occupantHitboxPart(model)
+    if not model then return nil end
+    for _, name in ipairs({ "Hitbox_Chest", "Hitbox_Belly", "RRHitHead", "Hitbox_Legs", "RootPart", "Head", "UpperTorso", "Torso", "LowerTorso" }) do
+        local p = characterPart(model, name)
+        if p then return p end
+    end
+    for _, child in ipairs(model:GetChildren()) do
+        if child:IsA("BasePart") and child.Name ~= "HumanoidRootPart" then return child end
+    end
     return nil
 end
 
@@ -250,13 +269,18 @@ function Aim.resolvePart(entry, cam, center)
         end
     end
     if not chosenPart then
-        -- Seated / streamed-out characters can temporarily lack limb parts.
-        if seat and seat.Parent then
-            chosenPart = seat
-            chosenPos = seat.Position + Vector3.new(0, 2.6, 0)
+        -- Seated / streamed-out characters can temporarily lack limb parts;
+        -- fall back to an occupant hitbox (NOT the seat itself, which would
+        -- make shots hit the car hull and miss the seated player).
+        local hitbox = occupantHitboxPart(model)
+        if hitbox then
+            chosenPart, chosenPos = hitbox, hitbox.Position
         elseif entry.Root and entry.Root.Parent then
             chosenPart = entry.Root
             chosenPos = entry.Root.Position + Vector3.new(0, 1.4, 0)
+        elseif seat and seat.Parent then
+            chosenPart = seat
+            chosenPos = seat.Position + Vector3.new(0, 2.6, 0)
         else
             return nil
         end
@@ -761,7 +785,6 @@ local function updateHighlight(entry)
             hl = inst
             hl.Name = "RWEESNE_TargetHighlight"
             hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-            hl.OutlineSize = 2
             hl.FillTransparency = 0.72
             hl.OutlineTransparency = 0
             pcall(function() hl.Parent = workspace end)

@@ -106,6 +106,8 @@ local function defaultConfig()
             FreecamSpeed = 60,
             FreecamKey = Enum.KeyCode.F,
             Aspect43 = false,
+            FovEnabled = false,
+            FovValue = 70,
         },
         Hit = {
             Sound = true,

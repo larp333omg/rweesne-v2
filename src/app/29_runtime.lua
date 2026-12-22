@@ -10,6 +10,7 @@ local function bindAllRuntime()
     bindRender("RWEESNE_Visuals", Enum.RenderPriority.Camera.Value + 2, function()
         if not State.Alive then return end
         pcall(State.Aspect43.update)
+        pcall(State.CameraFov.update)
         pcall(Entities.updatePlayers)
         local cam = workspace.CurrentCamera
         if cam then

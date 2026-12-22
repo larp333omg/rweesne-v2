@@ -62,6 +62,7 @@ local CONFIG_SCHEMA = {
     { path = "Camera.Freecam" }, { path = "Camera.FreecamSpeed", min = 10, max = 400, step = 5 },
     { path = "Camera.FreecamKey", key = true },
     { path = "Camera.Aspect43" },
+    { path = "Camera.FovEnabled" }, { path = "Camera.FovValue", min = 30, max = 120, step = 1 },
 
     { path = "Hit.Sound" }, { path = "Hit.Effect" },
 

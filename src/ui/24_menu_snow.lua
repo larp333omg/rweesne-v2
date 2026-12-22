@@ -180,7 +180,7 @@ local function syncCapLayer(S, root)
     layer.Rotation = root.Rotation or 0
     local sx = absSize.X / W
     local sy = absSize.Y / H
-    return sx, sy, gy
+    return sx, sy, gx, gy, absSize.X, absSize.Y
 end
 
 local function updateCapVisual(col, sx, sy)
@@ -200,7 +200,7 @@ local function updateCapVisual(col, sx, sy)
     col.Back.Size = UDim2.fromOffset(CAP_BACK_W * sx, math.max(1, (h + 1.2) * sy))
 end
 
-local function stepSnowflakes(S, dt, menuTop)
+local function stepSnowflakes(S, dt, gx, gy, gw, gh)
     local layer = S.FlakeLayer
     if not layer or not layer.Parent then return end
     local sw, sh = 0, 0
@@ -214,14 +214,13 @@ local function stepSnowflakes(S, dt, menuTop)
         sw, sh = abs.X, abs.Y
     end
     if sw <= 1 or sh <= 1 then return end
-    menuTop = math.clamp(tonumber(menuTop) or 0, 0, sh)
     if S.FlakeW ~= sw or S.FlakeH ~= sh then
         local rx = (S.FlakeW and S.FlakeW > 0) and (sw / S.FlakeW) or 1
         local ry = (S.FlakeH and S.FlakeH > 0) and (sh / S.FlakeH) or 1
         for i = 1, #S.Flakes do
             local f = S.Flakes[i]
             f.X *= rx
-            f.Y = menuTop + (f.Y - menuTop) * ry
+            f.Y *= ry
         end
         S.FlakeW, S.FlakeH = sw, sh
     end
@@ -234,33 +233,20 @@ local function stepSnowflakes(S, dt, menuTop)
             f.Frame.Size = UDim2.fromOffset(sz, sz)
         end
     end
-    if menuTop >= sh - 1 then
-        for i = 1, #S.Flakes do
-            local fr = S.Flakes[i].Frame
-            if fr.Visible then fr.Visible = false end
-        end
-        return
-    end
-    local topChanged = S.LastMenuTop == nil or math.abs((S.LastMenuTop or 0) - menuTop) > 0.5
-    if topChanged then
-        S.LastMenuTop = menuTop
-        for i = 1, #S.Flakes do
-            local f = S.Flakes[i]
-            if f.Y < menuTop + 2 then
-                f.Y = menuTop + math.random() * math.min(40, math.max(1, sh - menuTop))
-            end
-        end
-    end
     local speedScale = math.clamp(sh / 900, 0.75, 2.0)
+    -- Snow falls across the whole screen (including above the menu), but must
+    -- never render inside the menu window itself: flakes are hidden while
+    -- their position is inside the menu rectangle.
+    gx, gy = tonumber(gx) or 0, tonumber(gy) or 0
+    gw, gh = tonumber(gw) or 0, tonumber(gh) or 0
+    local menuRight, menuBottom = gx + gw, gy + gh
     for i = 1, #S.Flakes do
         local f = S.Flakes[i]
         f.Phase += dt * f.SwaySpeed
         f.X += f.Drift * dt
         f.Y += f.Speed * speedScale * dt
         if f.Y > sh + 8 then
-            -- Snow always enters from the menu's top edge, never from the
-            -- empty space above the window.
-            f.Y = menuTop + math.random(0, 3)
+            f.Y = -8 - math.random() * 30
             f.X = math.random(4, math.max(5, math.floor(sw - 4)))
             f.Speed = 22 + math.random() * 58
             f.Drift = (math.random() - 0.5) * 18
@@ -271,9 +257,13 @@ local function stepSnowflakes(S, dt, menuTop)
             f.X = -10
         end
         local px = f.X + math.sin(f.Phase) * f.Sway
+        local insideMenu = px >= gx + 1 and px <= menuRight - 1 and f.Y >= gy + 1 and f.Y <= menuBottom - 1
         local fr = f.Frame
-        if not fr.Visible then fr.Visible = true end
-        fr.Position = UDim2.fromOffset(px, f.Y)
+        local wantVisible = not insideMenu
+        if fr.Visible ~= wantVisible then fr.Visible = wantVisible end
+        if wantVisible then
+            fr.Position = UDim2.fromOffset(px, f.Y)
+        end
     end
 end
 
@@ -300,15 +290,15 @@ local function stepSnow(dt)
     dt = math.clamp(tonumber(dt) or (1 / 60), 1 / 240, 0.1)
     local now = os.clock()
 
-    local sx, sy, capTop = syncCapLayer(S, root)
+    local sx, sy, gx, gy, gw, gh = syncCapLayer(S, root)
     if not sx or not sy then
         S.LastMouse = nil
         return
     end
 
-    -- Dense snowfall: flakes appear at the menu top edge and fall down from
-    -- there across the rest of the screen (never in the gap above the menu).
-    stepSnowflakes(S, dt, capTop)
+    -- Dense snowfall across the whole screen; flakes inside the menu rectangle
+    -- are hidden while the snow above/around the window keeps falling.
+    stepSnowflakes(S, dt, gx, gy, gw, gh)
 
     -- Snow slowly builds up a full cap after opening the menu.
     if S.Build < 1 then
@@ -415,11 +405,19 @@ local function stepSnow(dt)
                 d.X += d.VX * dt
                 d.Y += d.VY * dt
                 d.Rot += d.Spin * dt
-                local progress = 1 - d.Life / d.MaxLife
-                local fade = math.clamp((progress - 0.35) / 0.65, 0, 1)
-                d.Frame.Position = UDim2.fromOffset(d.X, d.Y)
-                d.Frame.Rotation = d.Rot
-                d.Frame.BackgroundTransparency = d.BaseTransparency + (1 - d.BaseTransparency) * fade
+                -- Loose snow must not fall into the menu window either; the
+                -- cap layer is aligned with the menu rect, so local y >= 0 is
+                -- already inside the menu face.
+                if d.Y >= -0.5 and d.X >= 0 and d.X <= (W + 0.5) * sx then
+                    d.Active = false
+                    d.Frame.Visible = false
+                else
+                    local progress = 1 - d.Life / d.MaxLife
+                    local fade = math.clamp((progress - 0.35) / 0.65, 0, 1)
+                    d.Frame.Position = UDim2.fromOffset(d.X, d.Y)
+                    d.Frame.Rotation = d.Rot
+                    d.Frame.BackgroundTransparency = d.BaseTransparency + (1 - d.BaseTransparency) * fade
+                end
             end
         end
     end

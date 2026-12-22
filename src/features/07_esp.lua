@@ -220,7 +220,32 @@ local CRIM_FLAG_KEYS = {
     prisoner = true, isprisoner = true, isheist = true, heist = true, handcuffed = true, cuffed = true,
 }
 local POLICE_FLAG_KEYS = { ispolice = true, police = true, iscop = true, cop = true, isofficer = true, officer = true, isguard = true }
-local ROLE_VALUE_KEYS = { role = true, team = true, job = true, side = true, class = true, profession = true, occupation = true, faction = true, status = true, roletype = true, playertype = true, teamname = true }
+local ROLE_VALUE_KEYS = { role = true, rrrole = true, team = true, job = true, side = true, class = true, profession = true, occupation = true, faction = true, status = true, roletype = true, playertype = true, teamname = true }
+
+-- Explicit role text such as Rob Rush's authoritative "RRRole" attribute
+-- (Civilian / Police / Criminal). Never let colour/team/safe-zone guesses
+-- override an explicit role.
+local function roleFromExplicitText(value)
+    if type(value) ~= "string" then return nil end
+    local low = Util.lowerText(value)
+    if low == "" then return nil end
+    if low == "police" or low == "cop" or low == "officer" then return "Police" end
+    if low == "criminal" or low == "robber" or low == "wanted" then return "Criminal" end
+    if low == "civilian" or low == "peaceful" or low == "innocent" then return "Peaceful" end
+    if normContains(value, POLICE_WORDS, 3) and not normContains(value, CRIMINAL_WORDS, 4) then return "Police" end
+    if normContains(value, CRIMINAL_WORDS, 4) then return "Criminal" end
+    if normContains(value, PEACEFUL_WORDS, 3) then return "Peaceful" end
+    return nil
+end
+
+local function roleFromRRRole(inst)
+    if not inst then return nil end
+    local ok, value = pcall(function() return inst:GetAttribute("RRRole") end)
+    if ok and value ~= nil then
+        return roleFromExplicitText(tostring(value))
+    end
+    return nil
+end
 
 local function valueFlags(inst, flagKeys)
     if not inst then return false end
@@ -243,7 +268,10 @@ local function valueFlags(inst, flagKeys)
 end
 
 function Entities.classify(player, char)
-    -- 1) Nametag color (most reliable hint in Rob Rush).
+    -- 0) Authoritative game role attribute on the Player (and character).
+    local rrRole = roleFromRRRole(player) or roleFromRRRole(char)
+    if rrRole then return rrRole end
+    -- 1) Nametag color (fallback hint in Rob Rush).
     if char then
         local label = findNameLabel(char, player)
         if label then
@@ -343,8 +371,9 @@ end
 
 function Entities.refreshRole(entry, now)
     if now < (entry.NextRole or 0) then return end
-    -- Stagger classification costs across players (up to 0.5s spread).
-    entry.NextRole = now + 1.0 + (entry.RolePhase or 0)
+    -- Stagger classification costs across players (up to 0.25s spread), but
+    -- refresh often enough that role changes (wanted/civilian) show promptly.
+    entry.NextRole = now + 0.35 + (entry.RolePhase or 0)
     entry.Role = Entities.classify(entry.Player, entry.Model)
 end
 

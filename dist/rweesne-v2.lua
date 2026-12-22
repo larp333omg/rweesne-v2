@@ -19,6 +19,7 @@
 --   features/10_combat.lua
 --   features/11_freecam.lua
 --   features/12_aspect43.lua
+--   features/12_camera_fov.lua
 --   features/13_hit_feedback.lua
 --   features/14_skin.lua
 --   features/15_weapon_chams.lua
@@ -217,6 +218,8 @@ local function defaultConfig()
             FreecamSpeed = 60,
             FreecamKey = Enum.KeyCode.F,
             Aspect43 = false,
+            FovEnabled = false,
+            FovValue = 70,
         },
         Hit = {
             Sound = true,
@@ -315,6 +318,7 @@ local STRINGS = {
         ["label.loot"] = "Auto loot", ["label.lootradius"] = "Auto loot radius",
         ["label.carfly"] = "Car fly", ["label.carflyspeed"] = "Car fly speed", ["label.carflykey"] = "Car fly key",
         ["label.freecam"] = "Freecam", ["label.freecamspeed"] = "Freecam speed", ["label.freecamkey"] = "Freecam key", ["label.aspect43"] = "4:3 aspect ratio",
+        ["label.fovenabled"] = "FOV changer", ["label.fovvalue"] = "Camera FOV",
         ["label.hitsound"] = "Hit sound", ["label.hiteffect"] = "Hit effect",
         ["label.language"] = "Language", ["label.theme"] = "Theme", ["label.menukey"] = "Menu key",
         ["label.indicator"] = "Indicator", ["label.notifications"] = "Notifications", ["label.sounds"] = "Sounds",
@@ -379,6 +383,7 @@ local STRINGS = {
         ["label.loot"] = "Auto loot", ["label.lootradius"] = "Радиус Auto loot",
         ["label.carfly"] = "Car fly", ["label.carflyspeed"] = "Скорость Car fly", ["label.carflykey"] = "Клавиша Car fly",
         ["label.freecam"] = "Freecam", ["label.freecamspeed"] = "Скорость Freecam", ["label.freecamkey"] = "Клавиша Freecam", ["label.aspect43"] = "Формат 4:3",
+        ["label.fovenabled"] = "Изменение FOV", ["label.fovvalue"] = "FOV камеры",
         ["label.hitsound"] = "Звук попадания", ["label.hiteffect"] = "Эффект попадания",
         ["label.language"] = "Язык", ["label.theme"] = "Тема", ["label.menukey"] = "Клавиша меню",
         ["label.indicator"] = "Индикатор", ["label.notifications"] = "Уведомления", ["label.sounds"] = "Звуки",
@@ -807,6 +812,7 @@ local CONFIG_SCHEMA = {
     { path = "Camera.Freecam" }, { path = "Camera.FreecamSpeed", min = 10, max = 400, step = 5 },
     { path = "Camera.FreecamKey", key = true },
     { path = "Camera.Aspect43" },
+    { path = "Camera.FovEnabled" }, { path = "Camera.FovValue", min = 30, max = 120, step = 1 },
 
     { path = "Hit.Sound" }, { path = "Hit.Effect" },
 
@@ -1223,7 +1229,32 @@ local CRIM_FLAG_KEYS = {
     prisoner = true, isprisoner = true, isheist = true, heist = true, handcuffed = true, cuffed = true,
 }
 local POLICE_FLAG_KEYS = { ispolice = true, police = true, iscop = true, cop = true, isofficer = true, officer = true, isguard = true }
-local ROLE_VALUE_KEYS = { role = true, team = true, job = true, side = true, class = true, profession = true, occupation = true, faction = true, status = true, roletype = true, playertype = true, teamname = true }
+local ROLE_VALUE_KEYS = { role = true, rrrole = true, team = true, job = true, side = true, class = true, profession = true, occupation = true, faction = true, status = true, roletype = true, playertype = true, teamname = true }
+
+-- Explicit role text such as Rob Rush's authoritative "RRRole" attribute
+-- (Civilian / Police / Criminal). Never let colour/team/safe-zone guesses
+-- override an explicit role.
+local function roleFromExplicitText(value)
+    if type(value) ~= "string" then return nil end
+    local low = Util.lowerText(value)
+    if low == "" then return nil end
+    if low == "police" or low == "cop" or low == "officer" then return "Police" end
+    if low == "criminal" or low == "robber" or low == "wanted" then return "Criminal" end
+    if low == "civilian" or low == "peaceful" or low == "innocent" then return "Peaceful" end
+    if normContains(value, POLICE_WORDS, 3) and not normContains(value, CRIMINAL_WORDS, 4) then return "Police" end
+    if normContains(value, CRIMINAL_WORDS, 4) then return "Criminal" end
+    if normContains(value, PEACEFUL_WORDS, 3) then return "Peaceful" end
+    return nil
+end
+
+local function roleFromRRRole(inst)
+    if not inst then return nil end
+    local ok, value = pcall(function() return inst:GetAttribute("RRRole") end)
+    if ok and value ~= nil then
+        return roleFromExplicitText(tostring(value))
+    end
+    return nil
+end
 
 local function valueFlags(inst, flagKeys)
     if not inst then return false end
@@ -1246,7 +1277,10 @@ local function valueFlags(inst, flagKeys)
 end
 
 function Entities.classify(player, char)
-    -- 1) Nametag color (most reliable hint in Rob Rush).
+    -- 0) Authoritative game role attribute on the Player (and character).
+    local rrRole = roleFromRRRole(player) or roleFromRRRole(char)
+    if rrRole then return rrRole end
+    -- 1) Nametag color (fallback hint in Rob Rush).
     if char then
         local label = findNameLabel(char, player)
         if label then
@@ -1346,8 +1380,9 @@ end
 
 function Entities.refreshRole(entry, now)
     if now < (entry.NextRole or 0) then return end
-    -- Stagger classification costs across players (up to 0.5s spread).
-    entry.NextRole = now + 1.0 + (entry.RolePhase or 0)
+    -- Stagger classification costs across players (up to 0.25s spread), but
+    -- refresh often enough that role changes (wanted/civilian) show promptly.
+    entry.NextRole = now + 0.35 + (entry.RolePhase or 0)
     entry.Role = Entities.classify(entry.Player, entry.Model)
 end
 
@@ -2491,7 +2526,7 @@ end)();
 
 -- ============================================================================
 -- MODULE: features/08_cash_esp.lua
--- Level-3 Bank Cash ESP: подсветка, иконка купюры и таймер респавна.
+-- Level-3 Bank Cash ESP: маркер, сумма наличных и таймер респавна + RGB-контур хитбокса.
 -- ============================================================================
 local CashESP = (function()
 local Workspace = workspace
@@ -2510,9 +2545,12 @@ local RED_GRADIENT = ColorSequence.new({
     ColorSequenceKeypoint.new(1, Color3.fromRGB(200, 0, 50))
 })
 
+local RGB_SPEED = 0.35
+
 local CashESP = {
     Active = false,
     Folder = nil,
+    NextRgbUpdate = 0,
 }
 State.CashESP = CashESP
 
@@ -2539,6 +2577,20 @@ local function findInteract()
     return lootyMap:FindFirstChild("RRInteract")
 end
 
+local function findHitbox(obj)
+    local hitbox = obj:FindFirstChild("Hitbox")
+    if not hitbox then hitbox = obj:FindFirstChild("Hitbox", true) end
+    if hitbox and (hitbox:IsA("BasePart") or hitbox:IsA("Model")) then
+        return hitbox
+    end
+    return obj
+end
+
+local function rgbColor(now, offset)
+    local hue = (now * RGB_SPEED + (offset or 0)) % 1
+    return Color3.fromHSV(hue, 1, 1)
+end
+
 local function addESP(obj, espFolder, gen)
     if not CashESP.Active or gen ~= generation or not State.Alive then return end
     if not obj or not obj.Parent then return end
@@ -2552,11 +2604,18 @@ local function addESP(obj, espFolder, gen)
 
     if not espFolder or not espFolder.Parent then return end
 
+    local hitbox = findHitbox(obj)
+    local baseColor = rgbColor(os.clock(), 0)
+
+    -- RGB hitbox contour only: the green money chams/fill are intentionally
+    -- removed (FillTransparency = 1), while the outline cycles through RGB.
     local highlight = Instance.new("Highlight")
-    highlight.Adornee = obj
-    highlight.FillColor = Color3.fromRGB(0, 255, 0)
-    highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
-    highlight.FillTransparency = 0.45
+    highlight.Name = "CashHitboxOutline"
+    highlight.Adornee = hitbox
+    highlight.FillColor = Color3.fromRGB(0, 0, 0)
+    highlight.FillTransparency = 1
+    highlight.OutlineColor = baseColor
+    highlight.OutlineTransparency = 0
     highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
     highlight.Parent = espFolder
 
@@ -2568,7 +2627,6 @@ local function addESP(obj, espFolder, gen)
     billboard.AlwaysOnTop = true
     billboard.Parent = espFolder
 
-    -- Текст над купюрой
     local label = Instance.new("TextLabel")
     label.Name = "CashText"
     label.Size = UDim2.new(1, 0, 0, 28)
@@ -2582,7 +2640,6 @@ local function addESP(obj, espFolder, gen)
     label.Font = Enum.Font.GothamBold
     label.Parent = billboard
 
-    -- Купюра строго под текстом
     local moneyIcon = Instance.new("ImageLabel")
     moneyIcon.Name = "MoneyIcon"
     moneyIcon.Size = UDim2.fromOffset(50, 35)
@@ -2611,7 +2668,15 @@ local function addESP(obj, espFolder, gen)
         {Offset = Vector2.new(-1, 0)}
     )
     tween:Play()
-    tracked[obj] = tween
+
+    local record = {
+        Highlight = highlight,
+        Billboard = billboard,
+        Label = label,
+        Gradient = gradient,
+        Tween = tween,
+    }
+    tracked[obj] = record
 
     task.spawn(function()
         while CashESP.Active and gen == generation and obj.Parent do
@@ -2634,7 +2699,7 @@ local function addESP(obj, espFolder, gen)
         end
 
         pcall(function() tween:Cancel() end)
-        if gen == generation and tracked[obj] == tween then
+        if gen == generation and tracked[obj] == record then
             tracked[obj] = nil
         end
         if not obj.Parent then
@@ -2680,8 +2745,12 @@ function CashESP.stop()
         interactConnRecord = nil
         pcall(function() rec.Conn:Disconnect() end)
     end
-    for obj, tween in pairs(tracked) do
-        if typeof(tween) == "Instance" then pcall(function() tween:Cancel() end) end
+    for obj, record in pairs(tracked) do
+        if type(record) == "table" then
+            if record.Tween then pcall(function() record.Tween:Cancel() end) end
+        elseif typeof(record) == "Instance" then
+            pcall(function() record:Cancel() end)
+        end
         tracked[obj] = nil
     end
     tracked = {}
@@ -2739,6 +2808,18 @@ function CashESP.update()
         if not CashESP.Active then CashESP.start() end
     elseif CashESP.Active then
         CashESP.stop()
+    end
+    if not CashESP.Active then return end
+    local now = os.clock()
+    if now < (CashESP.NextRgbUpdate or 0) then return end
+    -- Smooth RGB cycle at ~30 updates/sec on the hitbox Highlight outline.
+    CashESP.NextRgbUpdate = now + 0.03
+    local color = rgbColor(now, 0)
+    for _, record in pairs(tracked) do
+        if type(record) == "table" then
+            local hl = record.Highlight
+            if hl and hl.Parent then pcall(function() hl.OutlineColor = color end) end
+        end
     end
 end
 
@@ -2949,15 +3030,34 @@ function Aim.getVehicleInfo(entry)
     return seated, seat, vehicle
 end
 
-local AIM_HEAD = { "Head" }
-local AIM_BODY = { "UpperTorso", "Torso", "HumanoidRootPart", "LowerTorso", "Head" }
-local AIM_LEGS = { "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot", "Left Leg", "Right Leg", "LowerTorso", "Torso", "HumanoidRootPart" }
-local AIM_CLOSEST = { "Head", "UpperTorso", "Torso", "LowerTorso", "HumanoidRootPart", "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot" }
+-- Rob Rush characters expose real hitboxes (Hitbox_Chest / Hitbox_Belly /
+-- Hitbox_Legs / RRHitHead) in addition to classic R6/R15 limb names. Prefer
+-- the game hitboxes so Silent Aim targets an occupant part that CarHit.cast
+-- actually tests (it skips HumanoidRootPart and targets the occupant's other
+-- BaseParts).
+local AIM_HEAD = { "RRHitHead", "Head", "Hitbox_Chest" }
+local AIM_BODY = { "Hitbox_Chest", "UpperTorso", "Torso", "Hitbox_Belly", "LowerTorso", "RootPart", "HumanoidRootPart", "Head", "RRHitHead" }
+local AIM_LEGS = { "Hitbox_Legs", "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot", "Left Leg", "Right Leg", "Hitbox_Belly", "Hitbox_Chest" }
+local AIM_CLOSEST = { "Hitbox_Chest", "RRHitHead", "Head", "Hitbox_Belly", "Hitbox_Legs", "RootPart", "UpperTorso", "Torso", "LowerTorso", "HumanoidRootPart", "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot" }
 
 local function characterPart(model, name)
     if not model then return nil end
     local p = model:FindFirstChild(name)
     if p and p:IsA("BasePart") then return p end
+    return nil
+end
+
+-- Best fallback occupant part (never the seat and never HumanoidRootPart,
+-- because CarHit's occupant raycast explicitly omits HumanoidRootPart).
+local function occupantHitboxPart(model)
+    if not model then return nil end
+    for _, name in ipairs({ "Hitbox_Chest", "Hitbox_Belly", "RRHitHead", "Hitbox_Legs", "RootPart", "Head", "UpperTorso", "Torso", "LowerTorso" }) do
+        local p = characterPart(model, name)
+        if p then return p end
+    end
+    for _, child in ipairs(model:GetChildren()) do
+        if child:IsA("BasePart") and child.Name ~= "HumanoidRootPart" then return child end
+    end
     return nil
 end
 
@@ -2997,13 +3097,18 @@ function Aim.resolvePart(entry, cam, center)
         end
     end
     if not chosenPart then
-        -- Seated / streamed-out characters can temporarily lack limb parts.
-        if seat and seat.Parent then
-            chosenPart = seat
-            chosenPos = seat.Position + Vector3.new(0, 2.6, 0)
+        -- Seated / streamed-out characters can temporarily lack limb parts;
+        -- fall back to an occupant hitbox (NOT the seat itself, which would
+        -- make shots hit the car hull and miss the seated player).
+        local hitbox = occupantHitboxPart(model)
+        if hitbox then
+            chosenPart, chosenPos = hitbox, hitbox.Position
         elseif entry.Root and entry.Root.Parent then
             chosenPart = entry.Root
             chosenPos = entry.Root.Position + Vector3.new(0, 1.4, 0)
+        elseif seat and seat.Parent then
+            chosenPart = seat
+            chosenPos = seat.Position + Vector3.new(0, 2.6, 0)
         else
             return nil
         end
@@ -3508,7 +3613,6 @@ local function updateHighlight(entry)
             hl = inst
             hl.Name = "RWEESNE_TargetHighlight"
             hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-            hl.OutlineSize = 2
             hl.FillTransparency = 0.72
             hl.OutlineTransparency = 0
             pcall(function() hl.Parent = workspace end)
@@ -4955,6 +5059,12 @@ function State.Aspect43.clear()
 end
 function State.Aspect43.update()
     local a = State.Aspect43
+    -- Manual FOV override owns cam.FieldOfView while enabled; stand down so
+    -- the two modifiers never fight over the camera.
+    if Config.Camera and Config.Camera.FovEnabled == true then
+        if a.Active then State.Aspect43.clear() end
+        return
+    end
     if not (Config.Camera and Config.Camera.Aspect43 == true) then
         if a.Active then State.Aspect43.clear() end
         return
@@ -4983,6 +5093,47 @@ function State.Aspect43.update()
 end
 
 
+end)();
+
+-- ============================================================================
+-- MODULE: features/12_camera_fov.lua
+-- Изменение FOV камеры (Camera.FovEnabled / Camera.FovValue).
+-- ============================================================================
+(function()
+-- ============================================================================
+-- CAMERA FOV OVERRIDE (slider 30..120, restored when toggled off/unload)
+-- ============================================================================
+State.CameraFov = { Active = false, BaseFov = nil, AppliedFov = nil }
+
+function State.CameraFov.clear()
+    local f = State.CameraFov
+    if f.Active then
+        local cam = workspace.CurrentCamera
+        local restore = f.BaseFov
+        if cam and restore then pcall(function() cam.FieldOfView = restore end) end
+    end
+    f.Active, f.BaseFov, f.AppliedFov = false, nil, nil
+end
+
+function State.CameraFov.update()
+    local f = State.CameraFov
+    if not (Config.Camera and Config.Camera.FovEnabled == true) then
+        if f.Active then State.CameraFov.clear() end
+        return
+    end
+    local cam = workspace.CurrentCamera
+    if not cam then return end
+    local target = math.clamp(tonumber(Config.Camera.FovValue) or 70, 30, 120)
+    local cur = tonumber(cam.FieldOfView) or 70
+    if not f.Active then
+        f.Active = true
+        f.BaseFov = cur
+    end
+    f.AppliedFov = target
+    if math.abs(cur - target) > 0.01 then
+        pcall(function() cam.FieldOfView = target end)
+    end
+end
 end)();
 
 -- ============================================================================
@@ -9508,6 +9659,7 @@ local FIELD_LABELS = {
     ["Rage.AutoArrestRadius"] = "label.arrestradius", ["Rage.AutoLoot"] = "label.loot", ["Rage.AutoLootRadius"] = "label.lootradius",
     ["Rage.CarFly"] = "label.carfly", ["Rage.CarFlySpeed"] = "label.carflyspeed", ["Rage.CarFlyKey"] = "label.carflykey",
     ["Camera.Freecam"] = "label.freecam", ["Camera.FreecamSpeed"] = "label.freecamspeed", ["Camera.FreecamKey"] = "label.freecamkey", ["Camera.Aspect43"] = "label.aspect43",
+    ["Camera.FovEnabled"] = "label.fovenabled", ["Camera.FovValue"] = "label.fovvalue",
     ["Hit.Sound"] = "label.hitsound", ["Hit.Effect"] = "label.hiteffect",
     ["Alerts.Police"] = "label.alertpolice", ["Alerts.Criminals"] = "label.alertcriminals", ["Alerts.Distance"] = "label.alertdist",
 }
@@ -9701,7 +9853,7 @@ local function syncCapLayer(S, root)
     layer.Rotation = root.Rotation or 0
     local sx = absSize.X / W
     local sy = absSize.Y / H
-    return sx, sy, gy
+    return sx, sy, gx, gy, absSize.X, absSize.Y
 end
 
 local function updateCapVisual(col, sx, sy)
@@ -9721,7 +9873,7 @@ local function updateCapVisual(col, sx, sy)
     col.Back.Size = UDim2.fromOffset(CAP_BACK_W * sx, math.max(1, (h + 1.2) * sy))
 end
 
-local function stepSnowflakes(S, dt, menuTop)
+local function stepSnowflakes(S, dt, gx, gy, gw, gh)
     local layer = S.FlakeLayer
     if not layer or not layer.Parent then return end
     local sw, sh = 0, 0
@@ -9735,14 +9887,13 @@ local function stepSnowflakes(S, dt, menuTop)
         sw, sh = abs.X, abs.Y
     end
     if sw <= 1 or sh <= 1 then return end
-    menuTop = math.clamp(tonumber(menuTop) or 0, 0, sh)
     if S.FlakeW ~= sw or S.FlakeH ~= sh then
         local rx = (S.FlakeW and S.FlakeW > 0) and (sw / S.FlakeW) or 1
         local ry = (S.FlakeH and S.FlakeH > 0) and (sh / S.FlakeH) or 1
         for i = 1, #S.Flakes do
             local f = S.Flakes[i]
             f.X *= rx
-            f.Y = menuTop + (f.Y - menuTop) * ry
+            f.Y *= ry
         end
         S.FlakeW, S.FlakeH = sw, sh
     end
@@ -9755,33 +9906,20 @@ local function stepSnowflakes(S, dt, menuTop)
             f.Frame.Size = UDim2.fromOffset(sz, sz)
         end
     end
-    if menuTop >= sh - 1 then
-        for i = 1, #S.Flakes do
-            local fr = S.Flakes[i].Frame
-            if fr.Visible then fr.Visible = false end
-        end
-        return
-    end
-    local topChanged = S.LastMenuTop == nil or math.abs((S.LastMenuTop or 0) - menuTop) > 0.5
-    if topChanged then
-        S.LastMenuTop = menuTop
-        for i = 1, #S.Flakes do
-            local f = S.Flakes[i]
-            if f.Y < menuTop + 2 then
-                f.Y = menuTop + math.random() * math.min(40, math.max(1, sh - menuTop))
-            end
-        end
-    end
     local speedScale = math.clamp(sh / 900, 0.75, 2.0)
+    -- Snow falls across the whole screen (including above the menu), but must
+    -- never render inside the menu window itself: flakes are hidden while
+    -- their position is inside the menu rectangle.
+    gx, gy = tonumber(gx) or 0, tonumber(gy) or 0
+    gw, gh = tonumber(gw) or 0, tonumber(gh) or 0
+    local menuRight, menuBottom = gx + gw, gy + gh
     for i = 1, #S.Flakes do
         local f = S.Flakes[i]
         f.Phase += dt * f.SwaySpeed
         f.X += f.Drift * dt
         f.Y += f.Speed * speedScale * dt
         if f.Y > sh + 8 then
-            -- Snow always enters from the menu's top edge, never from the
-            -- empty space above the window.
-            f.Y = menuTop + math.random(0, 3)
+            f.Y = -8 - math.random() * 30
             f.X = math.random(4, math.max(5, math.floor(sw - 4)))
             f.Speed = 22 + math.random() * 58
             f.Drift = (math.random() - 0.5) * 18
@@ -9792,9 +9930,13 @@ local function stepSnowflakes(S, dt, menuTop)
             f.X = -10
         end
         local px = f.X + math.sin(f.Phase) * f.Sway
+        local insideMenu = px >= gx + 1 and px <= menuRight - 1 and f.Y >= gy + 1 and f.Y <= menuBottom - 1
         local fr = f.Frame
-        if not fr.Visible then fr.Visible = true end
-        fr.Position = UDim2.fromOffset(px, f.Y)
+        local wantVisible = not insideMenu
+        if fr.Visible ~= wantVisible then fr.Visible = wantVisible end
+        if wantVisible then
+            fr.Position = UDim2.fromOffset(px, f.Y)
+        end
     end
 end
 
@@ -9821,15 +9963,15 @@ local function stepSnow(dt)
     dt = math.clamp(tonumber(dt) or (1 / 60), 1 / 240, 0.1)
     local now = os.clock()
 
-    local sx, sy, capTop = syncCapLayer(S, root)
+    local sx, sy, gx, gy, gw, gh = syncCapLayer(S, root)
     if not sx or not sy then
         S.LastMouse = nil
         return
     end
 
-    -- Dense snowfall: flakes appear at the menu top edge and fall down from
-    -- there across the rest of the screen (never in the gap above the menu).
-    stepSnowflakes(S, dt, capTop)
+    -- Dense snowfall across the whole screen; flakes inside the menu rectangle
+    -- are hidden while the snow above/around the window keeps falling.
+    stepSnowflakes(S, dt, gx, gy, gw, gh)
 
     -- Snow slowly builds up a full cap after opening the menu.
     if S.Build < 1 then
@@ -9936,11 +10078,19 @@ local function stepSnow(dt)
                 d.X += d.VX * dt
                 d.Y += d.VY * dt
                 d.Rot += d.Spin * dt
-                local progress = 1 - d.Life / d.MaxLife
-                local fade = math.clamp((progress - 0.35) / 0.65, 0, 1)
-                d.Frame.Position = UDim2.fromOffset(d.X, d.Y)
-                d.Frame.Rotation = d.Rot
-                d.Frame.BackgroundTransparency = d.BaseTransparency + (1 - d.BaseTransparency) * fade
+                -- Loose snow must not fall into the menu window either; the
+                -- cap layer is aligned with the menu rect, so local y >= 0 is
+                -- already inside the menu face.
+                if d.Y >= -0.5 and d.X >= 0 and d.X <= (W + 0.5) * sx then
+                    d.Active = false
+                    d.Frame.Visible = false
+                else
+                    local progress = 1 - d.Life / d.MaxLife
+                    local fade = math.clamp((progress - 0.35) / 0.65, 0, 1)
+                    d.Frame.Position = UDim2.fromOffset(d.X, d.Y)
+                    d.Frame.Rotation = d.Rot
+                    d.Frame.BackgroundTransparency = d.BaseTransparency + (1 - d.BaseTransparency) * fade
+                end
             end
         end
     end
@@ -10680,7 +10830,7 @@ local PAGE_DEFS = {
             { key = "sec.aim", paths = { "Aim.Enabled", "Aim.Silent", "Aim.VisibleCheck", "Aim.Part", "Aim.Priority", "Aim.Prediction", "Aim.PredictionTime", "Aim.NoKnockout", "Aim.HighlightTarget", "Aim.Fov", "Aim.Smoothness", "Aim.MaxDistance", "Aim.TargetColor" } },
             { key = "sec.targets", paths = { "Aim.Police", "Aim.Criminals", "Aim.Peaceful" } },
             { key = "sec.hud", paths = { "Aim.ShowFov", "Aim.ShowMeters", "Aim.Crosshair", "Aim.CrosshairStyle", "Aim.CrosshairColor" } },
-            { key = "sec.camera", paths = { "Camera.Freecam", "Camera.FreecamKey", "Camera.FreecamSpeed", "Camera.Aspect43" } },
+            { key = "sec.camera", paths = { "Camera.FovEnabled", "Camera.FovValue", "Camera.Freecam", "Camera.FreecamKey", "Camera.FreecamSpeed", "Camera.Aspect43" } },
             { key = "sec.hit", paths = { "Hit.Sound", "Hit.Effect" } },
         },
     },
@@ -11311,6 +11461,7 @@ function State.Unload()
     pcall(function() Combat.stepSpeed() end)
     pcall(function() Combat.stepSpin(0) end)
     if State.Freecam then pcall(State.Freecam.stop) end
+    if State.CameraFov then pcall(State.CameraFov.clear) end
     if State.Aspect43 then pcall(State.Aspect43.clear) end
     if State.Skin then pcall(State.Skin.clear) end
     if State.CustomSky then pcall(State.CustomSky.clear) end
@@ -11389,6 +11540,7 @@ local function bindAllRuntime()
     bindRender("RWEESNE_Visuals", Enum.RenderPriority.Camera.Value + 2, function()
         if not State.Alive then return end
         pcall(State.Aspect43.update)
+        pcall(State.CameraFov.update)
         pcall(Entities.updatePlayers)
         local cam = workspace.CurrentCamera
         if cam then
@@ -11500,6 +11652,7 @@ end)();
 -- Инициализация интерфейса и запуск скрипта.
 -- ============================================================================
 (function()
+print("RWEESNE_AGENT_STARTED")
 local function initScript()
     UIRefs.buildMenu()
     UIRefs.buildPages()
