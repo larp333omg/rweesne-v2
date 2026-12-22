@@ -9521,8 +9521,8 @@ end)();
 
 -- ============================================================================
 -- MODULE: ui/24_menu_snow.lua
--- Снег в меню: падающие снежинки, шапка снега на верхней кромке окна и
--- физическое осыпание снега при проведении курсором по верху меню.
+-- Снег в меню: снежинки по всему экрану (только при открытом меню), шапка
+-- снега на верхней кромке окна и её физическое осыпание при движении курсора.
 -- ============================================================================
 (function()
 local W = State.MenuW or 720
@@ -9533,7 +9533,7 @@ local CAP_FRONT_W = COL_W * 1.9
 local CAP_BACK_W = COL_W * 2.08
 local BRUSH_RADIUS = 30
 local BRUSH_TOP = 34
-local MAX_FLAKES = 34
+local MAX_FLAKES = 96
 local MAX_DEBRIS = 96
 local GRAVITY = 620
 local REGROW_BASE = 2.4
@@ -9564,15 +9564,17 @@ local function spawnDebris(S, x, y, vx, vy, size, life, rot, spin, color, transp
     f.Visible = true
 end
 
-local function buildSnowLayer(S, body)
+local function buildSnowLayer(S, body, gui)
     if S.Layer then pcall(function() S.Layer:Destroy() end) end
+    if S.FlakeLayer then pcall(function() S.FlakeLayer:Destroy() end) end
+
+    -- Snow cap + brush debris live on the menu itself (top edge of the window).
     local layer = new("Frame", {
         Name = "MenuSnow", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
         BorderSizePixel = 0, ClipsDescendants = false, ZIndex = 30, Parent = body,
     })
     S.Layer = layer
     S.Columns = {}
-    S.Flakes = {}
     S.Debris = {}
     S.DebrisNext = 0
     S.Budget = 0
@@ -9603,29 +9605,8 @@ local function buildSnowLayer(S, body)
         }
     end
 
-    -- Falling snowflakes inside the menu window.
-    for i = 1, MAX_FLAKES do
-        local size = 1.6 + math.random() * 2.2
-        local fr = new("Frame", {
-            Name = "Flake" .. i, BackgroundColor3 = DEBRIS_COLORS[math.random(#DEBRIS_COLORS)],
-            BackgroundTransparency = 0.18 + math.random() * 0.42, BorderSizePixel = 0,
-            AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(size, size),
-            Position = UDim2.fromOffset(math.random(6, W - 6), math.random(0, H)),
-            ZIndex = 3, Parent = layer,
-        }, { corner(UDim.new(1, 0)) })
-        S.Flakes[i] = {
-            Frame = fr,
-            X = math.random(6, W - 6),
-            Y = math.random(0, H),
-            Speed = 18 + math.random() * 42,
-            Drift = (math.random() - 0.5) * 14,
-            Sway = 3 + math.random() * 11,
-            SwaySpeed = 1.1 + math.random() * 2.4,
-            Phase = math.random() * 6.283,
-        }
-    end
-
     -- Pool of loose snow pieces used for brush-off physics.
+    S.Debris = {}
     for i = 1, MAX_DEBRIS do
         local fr = new("Frame", {
             Name = "Debris" .. i, BackgroundColor3 = DEBRIS_COLORS[1],
@@ -9638,22 +9619,60 @@ local function buildSnowLayer(S, body)
             Life = 0, MaxLife = 1, Rot = 0, Spin = 0, BaseTransparency = 0.1,
         }
     end
+
+    -- Full-screen snowfall layer (visible only while the menu is open).
+    local flakeLayer = new("Frame", {
+        Name = "MenuSnowfall", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+        BorderSizePixel = 0, ZIndex = 50, Parent = gui,
+    })
+    S.FlakeLayer = flakeLayer
+    local fw, fh = 1920, 1080
+    local cam = workspace.CurrentCamera
+    if cam and cam.ViewportSize.X > 1 and cam.ViewportSize.Y > 1 then
+        fw, fh = cam.ViewportSize.X, cam.ViewportSize.Y
+    end
+    S.FlakeW, S.FlakeH = fw, fh
+    S.FlakeScale = nil
+    S.Flakes = {}
+    for i = 1, MAX_FLAKES do
+        local size = 1.8 + math.random() * 2.4
+        local fr = new("Frame", {
+            Name = "Flake" .. i, BackgroundColor3 = DEBRIS_COLORS[math.random(#DEBRIS_COLORS)],
+            BackgroundTransparency = 0.16 + math.random() * 0.44, BorderSizePixel = 0,
+            AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(size, size),
+            Position = UDim2.fromOffset(math.random(6, fw - 6), math.random(0, fh)),
+            ZIndex = 1, Parent = flakeLayer,
+        }, { corner(UDim.new(1, 0)) })
+        S.Flakes[i] = {
+            Frame = fr,
+            BaseSize = size,
+            X = math.random(6, fw - 6),
+            Y = math.random(0, fh),
+            Speed = 22 + math.random() * 52,
+            Drift = (math.random() - 0.5) * 18,
+            Sway = 4 + math.random() * 14,
+            SwaySpeed = 1.1 + math.random() * 2.4,
+            Phase = math.random() * 6.283,
+        }
+    end
 end
 
 local function ensureSnow()
     local body = UIRefs.MenuBody
     local root = State.MenuRoot
-    if not body or not root or not body.Parent then return nil end
+    local gui = State.MenuGui
+    if not body or not root or not body.Parent or not gui or not gui.Parent then return nil end
     local S = State.MenuSnow
     if not S then
         S = { Build = 0.28, MouseVX = 0, MouseVY = 0, Root = root }
         State.MenuSnow = S
     end
-    if S.Layer and S.Layer.Parent == body and S.Root == root and #(S.Columns or {}) == COLUMNS then
+    if S.Layer and S.Layer.Parent == body and S.FlakeLayer and S.FlakeLayer.Parent == gui
+        and S.Root == root and #(S.Columns or {}) == COLUMNS then
         return S
     end
     S.Root = root
-    buildSnowLayer(S, body)
+    buildSnowLayer(S, body, gui)
     return S
 end
 
@@ -9672,24 +9691,92 @@ local function updateCapVisual(col)
     col.Back.Size = UDim2.fromOffset(CAP_BACK_W, h + 2.2)
 end
 
+local function stepSnowflakes(S, dt)
+    local layer = S.FlakeLayer
+    if not layer or not layer.Parent then return end
+    local sw, sh = 0, 0
+    local cam = workspace.CurrentCamera
+    if cam then
+        local vp = cam.ViewportSize
+        if vp.X > 1 and vp.Y > 1 then sw, sh = vp.X, vp.Y end
+    end
+    if sw <= 1 or sh <= 1 then
+        local abs = layer.AbsoluteSize
+        sw, sh = abs.X, abs.Y
+    end
+    if sw <= 1 or sh <= 1 then return end
+    if S.FlakeW ~= sw or S.FlakeH ~= sh then
+        local rx = (S.FlakeW and S.FlakeW > 0) and (sw / S.FlakeW) or 1
+        local ry = (S.FlakeH and S.FlakeH > 0) and (sh / S.FlakeH) or 1
+        for i = 1, #S.Flakes do
+            local f = S.Flakes[i]
+            f.X *= rx
+            f.Y *= ry
+        end
+        S.FlakeW, S.FlakeH = sw, sh
+    end
+    local sizeScale = math.clamp(sh / 1080, 0.8, 1.8)
+    if S.FlakeScale ~= sizeScale then
+        S.FlakeScale = sizeScale
+        for i = 1, #S.Flakes do
+            local f = S.Flakes[i]
+            local sz = f.BaseSize * sizeScale
+            f.Frame.Size = UDim2.fromOffset(sz, sz)
+        end
+    end
+    local speedScale = math.clamp(sh / 900, 0.75, 2.0)
+    for i = 1, #S.Flakes do
+        local f = S.Flakes[i]
+        f.Phase += dt * f.SwaySpeed
+        f.X += f.Drift * dt
+        f.Y += f.Speed * speedScale * dt
+        if f.Y > sh + 8 then
+            f.Y = -8
+            f.X = math.random(4, math.max(5, math.floor(sw - 4)))
+            f.Speed = 22 + math.random() * 52
+            f.Drift = (math.random() - 0.5) * 18
+        end
+        if f.X < -10 then
+            f.X = sw + 10
+        elseif f.X > sw + 10 then
+            f.X = -10
+        end
+        local px = f.X + math.sin(f.Phase) * f.Sway
+        f.Frame.Position = UDim2.fromOffset(px, f.Y)
+    end
+end
+
 local function stepSnow(dt)
     if not State.Alive then return end
     local S = ensureSnow()
-    if not S or not S.Layer or not S.Layer.Parent then return end
+    if not S then return end
     local root = State.MenuRoot
     local body = UIRefs.MenuBody
-    -- Follow the body visibility so snow fades together with the menu.
-    local open = root ~= nil and root.Visible and body ~= nil and body.Visible
-    if S.Layer.Visible ~= (open == true) then
-        S.Layer.Visible = open == true
+    local capOpen = root ~= nil and root.Visible and body ~= nil and body.Visible
+    local menuOpen = capOpen and State.MenuOpen and not State.MenuIsland and not State.MenuCollapsed
+
+    if S.Layer and S.Layer.Parent then
+        if S.Layer.Visible ~= capOpen then S.Layer.Visible = capOpen end
     end
-    if not open then
+    if S.FlakeLayer and S.FlakeLayer.Parent then
+        if S.FlakeLayer.Visible ~= menuOpen then S.FlakeLayer.Visible = menuOpen end
+    end
+    if not menuOpen and not capOpen then
         S.LastMouse = nil
         return
     end
 
     dt = math.clamp(tonumber(dt) or (1 / 60), 1 / 240, 0.1)
     local now = os.clock()
+
+    -- Full-screen snowfall: only while the menu is open.
+    if menuOpen then
+        stepSnowflakes(S, dt)
+    end
+    if not capOpen then
+        S.LastMouse = nil
+        return
+    end
 
     -- Snow slowly builds up a full cap after opening the menu.
     if S.Build < 1 then
@@ -9772,27 +9859,6 @@ local function stepSnow(dt)
         if math.abs(col.H - col.LastH) > 0.16 or wantVisible ~= col.Front.Visible then
             updateCapVisual(col)
         end
-    end
-
-    -- Drifting snowfall inside the window.
-    for i = 1, #S.Flakes do
-        local f = S.Flakes[i]
-        f.Phase += dt * f.SwaySpeed
-        f.X += f.Drift * dt
-        f.Y += f.Speed * dt
-        if f.Y > H + 6 then
-            f.Y = -6
-            f.X = math.random(6, W - 6)
-            f.Speed = 18 + math.random() * 42
-            f.Drift = (math.random() - 0.5) * 14
-        end
-        if f.X < -8 then
-            f.X = W + 8
-        elseif f.X > W + 8 then
-            f.X = -8
-        end
-        local px = f.X + math.sin(f.Phase) * f.Sway
-        f.Frame.Position = UDim2.fromOffset(px, f.Y)
     end
 
     -- Loose snow physics (gravity, drag, spin, fade).
